@@ -14,6 +14,7 @@ Future<void> showSettingsDialog(BuildContext context, HubController controller) 
     'server_root': TextEditingController(text: s.serverRoot),
     'lpt_path': TextEditingController(text: s.lptPath),
     'saves_path': TextEditingController(text: s.savesPath),
+    'omgui_path': TextEditingController(text: s.omguiPath),
     'study_config_path': TextEditingController(text: s.studyConfigPath),
   };
   var removeToken = false;
@@ -68,6 +69,7 @@ Future<void> showSettingsDialog(BuildContext context, HubController controller) 
                   const SizedBox(height: 8),
                   field('lpt_path', 'lab_protocol_timer.exe', hint: 'Empty: where its installer puts it'),
                   field('saves_path', 'SAVES_Studio.exe', hint: 'Empty: where its installer puts it'),
+                  field('omgui_path', 'OmGui.exe', hint: 'Empty: where its installer puts it'),
                   Text('Study', style: Theme.of(context).textTheme.titleSmall),
                   const SizedBox(height: 8),
                   field(

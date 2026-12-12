@@ -15,9 +15,15 @@
 study: RUN4HEALTH
 id_prefix: R4H
 
-# Programs this study uses: the app only shows their buttons. A study of free
-# living only (accelerometers and questionnaires) leaves it empty.
-tools: [lpt, saves]
+# Programs this study uses: the app only shows their buttons. lpt (Lab
+# Protocol Timer), saves (SAVES Studio), omgui (OmGui, Axivity set-up and
+# download). A study of free living only may use just omgui.
+tools: [lpt, saves, omgui]
+
+# Web pages the study uses, opened in the browser.
+links:
+  - label: SENS web app
+    url: https://app.sens.dk
 
 # Parent folder of the sessions on the laboratory computer; each computer
 # can change it in Settings. %USERPROFILE% is replaced when read.

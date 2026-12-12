@@ -15,6 +15,7 @@ class LaunchTarget {
 
   static const lpt = LaunchTarget('Lab Protocol Timer', 'lab_protocol_timer.exe', 'lab_protocol_timer');
   static const saves = LaunchTarget('SAVES Studio', 'SAVES_Studio.exe', 'SAVES Studio');
+  static const omgui = LaunchTarget('OmGui', 'OmGui.exe', r'Open Movement\OM GUI');
 
   /// Where to look, in order: the path set in Settings, then the install
   /// folders of the installer.
@@ -44,6 +45,17 @@ class LaunchTarget {
 /// Opens [exe] as a separate process: closing study_hub leaves it open.
 Future<void> launchApp(String exe, {List<String> arguments = const []}) async {
   await Process.start(exe, arguments, workingDirectory: p.dirname(exe), mode: ProcessStartMode.detached);
+}
+
+/// Opens [url] in the default browser.
+Future<void> openUrl(String url) async {
+  if (Platform.isWindows) {
+    await Process.start('rundll32', ['url.dll,FileProtocolHandler', url], mode: ProcessStartMode.detached);
+  } else if (Platform.isMacOS) {
+    await Process.start('open', [url], mode: ProcessStartMode.detached);
+  } else {
+    await Process.start('xdg-open', [url], mode: ProcessStartMode.detached);
+  }
 }
 
 /// Opens [folder] in the Windows file explorer.

@@ -32,6 +32,8 @@ void main() {
     expect(c.enrolment!.event, 'da_0__visita_inici_arm_1');
     expect(c.enrolment!.fields, ['ci', 'fecha_ci', 'ci_video', 'ci_api', 'ci_future_use']);
     expect(c.enrolment!.requiredYes, ['ci']);
+    expect(c.uses('omgui'), isTrue);
+    expect(c.links.single.url, 'https://app.sens.dk');
   });
 
   test('the RUN4HEALTH slots are those of the LPT protocols', () {

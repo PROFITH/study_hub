@@ -16,6 +16,7 @@ class HubSettings {
   /// Empty: look for the app where its installer puts it.
   final String lptPath;
   final String savesPath;
+  final String omguiPath;
 
   /// Empty: the configuration that comes with the app.
   final String studyConfigPath;
@@ -27,6 +28,7 @@ class HubSettings {
     this.serverRoot = '',
     this.lptPath = '',
     this.savesPath = '',
+    this.omguiPath = '',
     this.studyConfigPath = '',
   });
 
@@ -38,6 +40,7 @@ class HubSettings {
     'server_root',
     'lpt_path',
     'saves_path',
+    'omgui_path',
     'study_config_path',
   ];
 
@@ -48,6 +51,7 @@ class HubSettings {
     'server_root': serverRoot,
     'lpt_path': lptPath,
     'saves_path': savesPath,
+    'omgui_path': omguiPath,
     'study_config_path': studyConfigPath,
   };
 
@@ -58,6 +62,7 @@ class HubSettings {
     serverRoot: m['server_root'] ?? '',
     lptPath: m['lpt_path'] ?? '',
     savesPath: m['saves_path'] ?? '',
+    omguiPath: m['omgui_path'] ?? '',
     studyConfigPath: m['study_config_path'] ?? '',
   );
 

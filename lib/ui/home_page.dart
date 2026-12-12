@@ -7,6 +7,7 @@ import '../launch/launcher.dart';
 import '../main.dart' show appVersion;
 import '../study/file_check.dart';
 import '../study/phase.dart';
+import '../study/study_config.dart';
 import 'new_participant_dialog.dart';
 import 'prepare_visit_dialog.dart';
 import 'settings_dialog.dart';
@@ -36,6 +37,14 @@ class _HomePageState extends State<HomePage> {
       await launchApp(exe);
     } on ProcessException catch (e) {
       _snack('Could not open ${target.name}: ${e.message}');
+    }
+  }
+
+  Future<void> _openLink(String url) async {
+    try {
+      await openUrl(url);
+    } on ProcessException catch (e) {
+      _snack('Could not open $url: ${e.message}');
     }
   }
 
@@ -163,6 +172,18 @@ class _HomePageState extends State<HomePage> {
               onPressed: () => _launch(LaunchTarget.saves, c.settings.savesPath),
               icon: const Icon(Icons.movie_filter_outlined),
               label: const Text('SAVES Studio'),
+            ),
+          if (c.config?.uses('omgui') ?? false)
+            FilledButton.tonalIcon(
+              onPressed: () => _launch(LaunchTarget.omgui, c.settings.omguiPath),
+              icon: const Icon(Icons.sensors),
+              label: const Text('OmGui'),
+            ),
+          for (final link in c.config?.links ?? const <StudyLink>[])
+            OutlinedButton.icon(
+              onPressed: () => _openLink(link.url),
+              icon: const Icon(Icons.open_in_new),
+              label: Text(link.label),
             ),
           OutlinedButton.icon(
             onPressed: c.checkedRoot == null ? null : () => _openFolder(c.checkedRoot!),

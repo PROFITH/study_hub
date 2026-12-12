@@ -132,12 +132,22 @@ class RedcapFieldsConfig {
 
 /// Everything study_hub needs to know about one study: folders, visits,
 /// sensor slots and the files each one leaves.
+/// A web page the study uses (the SENS web app), shown as a button.
+class StudyLink {
+  final String label;
+  final String url;
+  const StudyLink(this.label, this.url);
+}
+
 class StudyConfig {
   final String study;
   final String idPrefix;
 
-  /// Programs the study uses (`lpt`, `saves`): only theirs are shown.
+  /// Programs the study uses (`lpt`, `saves`, `omgui`): only theirs are shown.
   final List<String> tools;
+
+  /// Web pages the study uses, opened in the browser.
+  final List<StudyLink> links;
   final String sessionsRoot;
   final String? serverRoot;
 
@@ -167,6 +177,7 @@ class StudyConfig {
     required this.study,
     required this.idPrefix,
     this.tools = const [],
+    this.links = const [],
     required this.sessionsRoot,
     this.participantId = '{n}',
     required this.participantLabel,
@@ -389,10 +400,26 @@ class StudyConfig {
       if (!codes.add(v.code)) throw StudyConfigError('The visit "${v.code}" is repeated.');
     }
 
+    final links = <StudyLink>[];
+    final rawLinks = doc['links'];
+    if (rawLinks != null) {
+      if (rawLinks is! List) throw StudyConfigError('"links" must be a list.');
+      for (final l in rawLinks) {
+        if (l is! Map) throw StudyConfigError('Each link needs "label" and "url".');
+        final label = l['label']?.toString() ?? '';
+        final url = l['url']?.toString() ?? '';
+        if (label.isEmpty || !(url.startsWith('https://') || url.startsWith('http://'))) {
+          throw StudyConfigError('Each link needs "label" and a "url" that starts with https://.');
+        }
+        links.add(StudyLink(label, url));
+      }
+    }
+
     return StudyConfig(
       study: req(doc, 'study', 'the configuration'),
       idPrefix: req(doc, 'id_prefix', 'the configuration'),
       tools: strings(doc['tools']),
+      links: links,
       sessionsRoot: req(doc, 'sessions_root', 'the configuration'),
       serverRoot: doc['server_root']?.toString(),
       participantId: doc['participant_id']?.toString() ?? '{n}',

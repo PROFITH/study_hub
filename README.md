@@ -8,11 +8,13 @@ It starts with RUN4HEALTH, then WEARGAP and other studies of the group. Each stu
 
 - **One participant ID everywhere.** `R4H001`, `R4H002`…: the same text is the REDCap `record_id`, the participant's folder and the start of their file names. IDs typed another way (`8`, `R4H_8`) are read as `R4H008`.
 - **New participant.** Proposes the next free ID (it can be changed), asks the enrolment fields of the study with the labels and choices of the REDCap data dictionary (the consent permissions; no identifying data), refuses an ID REDCap already has, creates the record and the participant's folder. It is the only thing study_hub writes to REDCap.
+- **Prepare a visit.** "Prepare Day 0" lists every slot of the visit and the free-living units handed out there, with device, site, sampling rate, range and expected file name; the technician types each unit's serial number. It saves the visit plan beside the visit folders (`R4H001\study_hub_D0.json`, for LPT to read later) and one `sensor_log` row per unit in REDCap; saving again updates those rows, never repeats them.
+- **Server copy.** A new participant's folder is made here and, if it answers, on the server. "Sync to server" copies every participant folder to the server, one way: new or changed files, never deleting, through `.partial` files so a cut network leaves no half file.
 - **Participants and phase.** Reads the `record_id` and the consent from REDCap and looks for the participant folders. The phase is deduced: no consent, prepare the next visit, free living, files missing, complete.
 - **File check.** For each visit it compares the folder with what is expected: one file per sensor slot with its name (`R4H008_D0_ax6_ankle_l.cwa`), the Polar files and the video LPT writes (the video only with permission), and LPT's own session files. It flags empty files and files that match nothing (downloads not renamed). It can look at the laboratory computer or at the server copy.
 - **Shortcuts.** Buttons that open LPT and SAVES Studio (only those the study uses) and the folders.
 
-Apart from creating participants it does not write to REDCap or to the folders. The unit inventory, assigning units to participants, the preparation LPT reads and questionnaires by link come later.
+In REDCap it only creates participants and writes the sensor log of a prepared visit. The unit inventory, assigning units to participants, the preparation LPT reads and questionnaires by link come later.
 
 ## Study configuration
 
@@ -20,6 +22,7 @@ Apart from creating participants it does not write to REDCap or to the folders. 
 
 - `study`, `id_prefix`, `participant_id` (`{prefix}{n:3}`: R4H001), `participant_label` (folder and file start, `{id}`), `sessions_root`, `server_root`;
 - `enrolment`: the REDCap event and fields of "New participant", and those that must be yes (`required_yes`);
+- `sensor_log`: the repeating instrument and fields "Prepare" writes; each slot's `redcap` holds its codes (device, location, side), and `sampling_hz` and `range_g` its settings;
 - `tools`: the programs it uses (`lpt`, `saves`);
 - `redcap`: address, the only fields that are read and the consent field;
 - `lpt_files` and `ignore_files`;

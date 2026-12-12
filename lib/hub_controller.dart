@@ -9,7 +9,10 @@ import 'redcap/redcap_field.dart';
 import 'settings/settings_store.dart';
 import 'study/file_check.dart';
 import 'study/phase.dart';
+import 'study/sensor_log.dart';
 import 'study/study_config.dart';
+import 'study/visit_plan.dart';
+import 'sync/folder_sync.dart';
 
 /// A participant with what REDCap says and what the folders hold.
 class ParticipantState {
@@ -20,7 +23,16 @@ class ParticipantState {
   final List<VisitCheck> checks;
   final Phase phase;
 
-  const ParticipantState({required this.recordId, required this.redcap, required this.checks, required this.phase});
+  /// Laboratory visits with a saved plan: visit code → when it was prepared.
+  final Map<String, DateTime> prepared;
+
+  const ParticipantState({
+    required this.recordId,
+    required this.redcap,
+    required this.checks,
+    required this.phase,
+    this.prepared = const {},
+  });
 
   int get missingCount => checks.fold(0, (n, c) => n + (c.folderExists ? c.missingCount : 0));
   int get unexpectedCount => checks.fold(0, (n, c) => n + c.unexpected.length);
@@ -152,15 +164,111 @@ class HubController extends ChangeNotifier {
     } finally {
       client.close();
     }
-    final root = sessionsRoot;
-    if (root.isNotEmpty) {
+    // The folder here and, if it answers, on the server; otherwise "Sync to
+    // server" makes it there later.
+    for (final root in [sessionsRoot, ?serverRoot]) {
+      if (root.isEmpty) continue;
       try {
         await Directory(p.join(root, cfg.participantFolderName(id))).create(recursive: true);
       } on FileSystemException {
-        // The record exists; the folder is made again by LPT or by hand.
+        // The record exists; the folder is made again later.
       }
     }
     await refresh();
+  }
+
+  bool syncing = false;
+  String syncProgress = '';
+
+  /// Copies every participant folder of this computer to the server copy,
+  /// one way, never deleting. Null when the server does not answer.
+  Future<SyncResult?> syncToServer() async {
+    final cfg = config!;
+    final server = serverRoot;
+    if (server == null || syncing) return null;
+    if (!await folderExists(server)) return null;
+    syncing = true;
+    syncProgress = '';
+    notifyListeners();
+    try {
+      final local = sessionsRoot;
+      final folders = <String>[];
+      try {
+        await for (final e in Directory(local).list(followLinks: false)) {
+          if (e is Directory && cfg.idFromFolder(p.basename(e.path)) != null) folders.add(p.basename(e.path));
+        }
+      } on FileSystemException {
+        // No local sessions folder: nothing to copy.
+      }
+      folders.sort();
+      return await syncFolders(
+        local,
+        server,
+        folders,
+        onFile: (f) {
+          syncProgress = f;
+          notifyListeners();
+        },
+      );
+    } finally {
+      syncing = false;
+      syncProgress = '';
+      notifyListeners();
+      await refresh();
+    }
+  }
+
+  /// A new plan for [visit] of [participant], with the serial numbers of
+  /// the one already saved on this computer.
+  Future<VisitPlan> planFor(ParticipantState participant, VisitConfig visit) async {
+    final cfg = config!;
+    final plan = VisitPlan.build(cfg, participant.recordId, visit, consent: participant.redcap?.fields ?? const {});
+    final saved = await VisitPlan.savedSerials(
+      VisitPlan.pathFor(p.join(sessionsRoot, cfg.participantFolderName(participant.recordId)), visit.code),
+    );
+    for (final s in plan.slots) {
+      s.serial = saved[s.key] ?? '';
+    }
+    return plan;
+  }
+
+  /// Saves [plan] in the participant's folder on this computer and, when
+  /// the study has a sensor log, one row per unit in REDCap. Returns how many
+  /// rows went to REDCap (0 without a sensor log). The file is saved even if
+  /// REDCap fails; the error is thrown after it.
+  Future<int> savePlan(VisitPlan plan) async {
+    final cfg = config!;
+    plan
+      ..preparedAt = DateTime.now()
+      ..preparedOn = Platform.localHostname;
+    final path = VisitPlan.pathFor(p.join(sessionsRoot, cfg.participantFolderName(plan.participant)), plan.visit);
+    await plan.save(path);
+    var sent = 0;
+    try {
+      final log = cfg.sensorLog;
+      if (log != null && settings.redcapToken.trim().isNotEmpty) {
+        final event = cfg.visits.firstWhere((v) => v.code == plan.visit).redcapEvent;
+        final client = _client();
+        try {
+          final existing = await client.repeatingRows(
+            plan.participant,
+            log.instrument,
+            sensorLogFields(cfg, log),
+            event: event,
+          );
+          final rows = sensorLogRows(cfg, log, plan, event: event, existing: existing);
+          if (rows.isNotEmpty) {
+            await client.importRows(rows);
+            sent = rows.length;
+          }
+        } finally {
+          client.close();
+        }
+      }
+    } finally {
+      await refresh();
+    }
+    return sent;
   }
 
   Future<void> refresh() async {
@@ -233,12 +341,22 @@ class HubController extends ChangeNotifier {
           ? <VisitCheck>[]
           : await checker.checkParticipant(rootPath, id, consent: rec?.fields ?? const {});
       final consented = rec == null ? true : rec.field(cfg.redcap.consentField) == '1';
+      final prepared = <String, DateTime>{};
+      if (rootPath != null && rootReachable) {
+        for (final v in cfg.labVisits) {
+          final at = await VisitPlan.preparedAtOf(
+            VisitPlan.pathFor(p.join(rootPath, cfg.participantFolderName(id)), v.code),
+          );
+          if (at != null) prepared[v.code] = at;
+        }
+      }
       out.add(
         ParticipantState(
           recordId: id,
           redcap: rec,
           checks: checks,
-          phase: deducePhase(cfg, consented: consented, checks: checks),
+          prepared: prepared,
+          phase: deducePhase(cfg, consented: consented, checks: checks, preparedVisits: prepared.keys.toSet()),
         ),
       );
     }

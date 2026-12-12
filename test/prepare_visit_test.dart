@@ -1,0 +1,115 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
+import 'package:study_hub/study/sensor_log.dart';
+import 'package:study_hub/study/visit_plan.dart';
+import 'package:study_hub/sync/folder_sync.dart';
+
+import 'study_config_test.dart' show loadRun4health;
+
+void main() {
+  final config = loadRun4health();
+  final d0 = config.visits.firstWhere((v) => v.code == 'D0');
+
+  test('the Day 0 plan has the 11 lab slots and the 4 free-living units handed out', () {
+    final plan = VisitPlan.build(config, 'R4H001', d0, consent: {'ci': '1', 'ci_video': '1'});
+    expect(plan.slots.where((s) => s.period == 'lab'), hasLength(11));
+    final fl = plan.slots.where((s) => s.period == 'free_living').toList();
+    expect(fl.map((s) => s.slot), ['matrix_wnd', 'sens_thigh', 'ax6_ankle_l', 'ax6_ankle_r']);
+    expect(fl.first.expectedFiles, ['R4H001_FL_matrix_wnd.bin']);
+    final ankle = plan.slots.firstWhere((s) => s.key == 'lab/ax6_ankle_l');
+    expect(ankle.samplingHz, 100);
+    expect(ankle.rangeG, 16);
+    expect(ankle.expectedFiles, ['R4H001_D0_ax6_ankle_l.cwa']);
+    // Units LPT connects need no serial here.
+    expect(plan.missingSerials.any((s) => s.slot == 'polar_h10'), isFalse);
+    expect(plan.missingSerials, hasLength(12));
+  });
+
+  test('without video permission the camera is left out of the plan', () {
+    final plan = VisitPlan.build(config, 'R4H001', d0, consent: {'ci': '1', 'ci_video': '0'});
+    expect(plan.slots.any((s) => s.slot == 'cam_room'), isFalse);
+  });
+
+  test('a saved plan keeps its serials for the next edit', () async {
+    final dir = Directory.systemTemp.createTempSync('plan');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final plan = VisitPlan.build(config, 'R4H001', d0, consent: {'ci': '1', 'ci_video': '1'});
+    plan.slots.firstWhere((s) => s.key == 'free_living/ax6_ankle_l').serial = '6012345';
+    plan.preparedAt = DateTime(2026, 12, 12, 11, 30);
+    final path = VisitPlan.pathFor(p.join(dir.path, 'R4H001'), 'D0');
+    await plan.save(path);
+    expect(p.basename(path), 'study_hub_D0.json');
+    final json = jsonDecode(File(path).readAsStringSync()) as Map;
+    expect(json['participant'], 'R4H001');
+    expect(json['lpt_protocol'], 'run4health_base');
+    final serials = await VisitPlan.savedSerials(path);
+    expect(serials['free_living/ax6_ankle_l'], '6012345');
+    expect(serials['lab/ax6_ankle_l'], '');
+    expect(await VisitPlan.preparedAtOf(path), DateTime(2026, 12, 12, 11, 30));
+    expect(await VisitPlan.preparedAtOf(p.join(dir.path, 'none.json')), isNull);
+  });
+
+  test('sensor log rows: one per unit, codes of the slot, existing rows updated not repeated', () {
+    final log = config.sensorLog!;
+    final plan = VisitPlan.build(config, 'R4H001', d0, consent: {'ci': '1', 'ci_video': '1'});
+    plan.slots.firstWhere((s) => s.key == 'lab/ax6_ankle_l').serial = '6011111';
+    final existing = [
+      // The left lab ankle was saved before as instance 3; instance 7 is something else.
+      {'redcap_repeat_instance': '3', 'sl_device': '2', 'sl_location': '11', 'sl_side': '1', 'sl_period': '1'},
+      {'redcap_repeat_instance': '7', 'sl_device': '9', 'sl_location': '9', 'sl_period': '1'},
+    ];
+    final rows = sensorLogRows(config, log, plan, event: 'da_0__visita_inici_arm_1', existing: existing);
+    expect(rows, hasLength(15));
+    final ankle = rows.firstWhere((r) => r['sl_file'] == 'R4H001_D0_ax6_ankle_l.cwa');
+    expect(ankle['redcap_repeat_instance'], '3');
+    expect(ankle['record_id'], 'R4H001');
+    expect(ankle['redcap_event_name'], 'da_0__visita_inici_arm_1');
+    expect(ankle['redcap_repeat_instrument'], 'sensor_log');
+    expect(ankle['sl_serial'], '6011111');
+    expect(ankle['sl_fs_hz'], '100');
+    expect(ankle['sl_range_g'], '16');
+    expect(ankle['sl_period'], '1');
+    final flAnkle = rows.firstWhere((r) => r['sl_file'] == 'R4H001_FL_ax6_ankle_l.cwa');
+    expect(flAnkle['sl_period'], '2');
+    expect(rows.firstWhere((r) => r['sl_file'] == 'R4H001_D0_sens_thigh.csv')['sl_fs_hz'], '12.5');
+    // New rows take instances after the highest one; none repeats.
+    final instances = rows.map((r) => r['redcap_repeat_instance']).toList();
+    expect(instances.toSet(), hasLength(15));
+    expect(instances.where((i) => int.parse(i!) > 7), hasLength(14));
+    // The Polar has no file of its own to name.
+    expect(rows.firstWhere((r) => r['sl_device'] == '5').containsKey('sl_file'), isFalse);
+  });
+
+  test('sync copies new and changed files one way and never deletes', () async {
+    final dir = Directory.systemTemp.createTempSync('sync');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final local = p.join(dir.path, 'local'), server = p.join(dir.path, 'server');
+    void put(String root, String rel, String text) {
+      final f = File(p.join(root, rel));
+      f.parent.createSync(recursive: true);
+      f.writeAsStringSync(text);
+    }
+
+    put(local, 'R4H001/D0/a.csv', 'one');
+    put(local, 'R4H001/study_hub_D0.json', '{}');
+    put(server, 'R4H001/D0/only_on_server.csv', 'keep');
+    var r = await syncFolders(local, server, ['R4H001', 'R4H002']);
+    expect(r.filesCopied, 2);
+    expect(r.errors, isEmpty);
+    expect(File(p.join(server, 'R4H001', 'D0', 'a.csv')).readAsStringSync(), 'one');
+    expect(File(p.join(server, 'R4H001', 'D0', 'only_on_server.csv')).existsSync(), isTrue);
+    expect(Directory(p.join(server, 'R4H001', 'D0')).listSync().any((e) => e.path.endsWith('.partial')), isFalse);
+
+    r = await syncFolders(local, server, ['R4H001']);
+    expect(r.filesCopied, 0);
+    expect(r.filesUpToDate, 2);
+
+    put(local, 'R4H001/D0/a.csv', 'one, longer');
+    r = await syncFolders(local, server, ['R4H001']);
+    expect(r.filesCopied, 1);
+    expect(File(p.join(server, 'R4H001', 'D0', 'a.csv')).readAsStringSync(), 'one, longer');
+  });
+}

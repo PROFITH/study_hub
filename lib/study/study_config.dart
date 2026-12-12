@@ -27,6 +27,13 @@ class SlotConfig {
   /// needs the participant's permission).
   final String? requiresConsent;
 
+  /// Settings to program, when the device is programmed.
+  final num? samplingHz;
+  final num? rangeG;
+
+  /// The slot's own values in the sensor log (device, location, side codes).
+  final Map<String, String> redcapValues;
+
   const SlotConfig({
     required this.id,
     required this.device,
@@ -34,6 +41,9 @@ class SlotConfig {
     required this.files,
     this.writtenBy,
     this.requiresConsent,
+    this.samplingHz,
+    this.rangeG,
+    this.redcapValues = const {},
   });
 
   bool get writtenByLpt => writtenBy == 'lpt';
@@ -66,6 +76,32 @@ class VisitConfig {
   });
 
   bool get isLab => kind == VisitKind.lab;
+}
+
+/// Where "Prepare (visit)" writes one row per unit: a repeating instrument
+/// and the fields that take each part of the plan.
+class SensorLogConfig {
+  final String instrument;
+  final String? serialField;
+  final String? samplingHzField;
+  final String? rangeGField;
+
+  /// The field that tells one unit's row from another's (the file name).
+  final String fileField;
+  final String? periodField;
+
+  /// Period (`lab`, `free_living`) → code.
+  final Map<String, String> periodCodes;
+
+  const SensorLogConfig({
+    required this.instrument,
+    required this.fileField,
+    this.serialField,
+    this.samplingHzField,
+    this.rangeGField,
+    this.periodField,
+    this.periodCodes = const {},
+  });
 }
 
 /// What "New participant" fills in REDCap.
@@ -117,6 +153,9 @@ class StudyConfig {
 
   /// Null: the study does not enrol from study_hub.
   final EnrolmentConfig? enrolment;
+
+  /// Null: preparing a visit only writes the plan file.
+  final SensorLogConfig? sensorLog;
   final List<String> lptFiles;
 
   /// Patterns of files that may be in a folder without being an error.
@@ -133,6 +172,7 @@ class StudyConfig {
     required this.participantLabel,
     required this.redcap,
     this.enrolment,
+    this.sensorLog,
     required this.lptFiles,
     this.ignoreFiles = const [],
     required this.slots,
@@ -141,6 +181,15 @@ class StudyConfig {
   });
 
   bool uses(String tool) => tools.contains(tool);
+
+  /// The free-living period that starts at [visit] (its units are handed
+  /// out there), or null.
+  VisitConfig? freeLivingAfter(VisitConfig visit) {
+    final i = visits.indexOf(visit);
+    if (i < 0 || i + 1 >= visits.length) return null;
+    final next = visits[i + 1];
+    return next.isLab ? null : next;
+  }
 
   List<VisitConfig> get labVisits => [
     for (final v in visits)
@@ -256,6 +305,26 @@ class StudyConfig {
       }
     }
 
+    final logMap = doc['sensor_log'];
+    SensorLogConfig? sensorLog;
+    if (logMap is YamlMap) {
+      final period = logMap['period'];
+      sensorLog = SensorLogConfig(
+        instrument: req(logMap, 'instrument', 'sensor_log'),
+        fileField: req(logMap, 'file', 'sensor_log'),
+        serialField: logMap['serial']?.toString(),
+        samplingHzField: logMap['sampling_hz']?.toString(),
+        rangeGField: logMap['range_g']?.toString(),
+        periodField: period is YamlMap ? period['field']?.toString() : null,
+        periodCodes: period is YamlMap
+            ? {
+                for (final e in period.entries)
+                  if (e.key != 'field') e.key.toString(): e.value.toString(),
+              }
+            : const {},
+      );
+    }
+
     final slotsMap = doc['slots'];
     if (slotsMap is! YamlMap || slotsMap.isEmpty) {
       throw const StudyConfigError('The "slots" section (sensor slots) is missing.');
@@ -274,6 +343,11 @@ class StudyConfig {
         files: files,
         writtenBy: m['written_by']?.toString(),
         requiresConsent: m['requires_consent']?.toString(),
+        samplingHz: m['sampling_hz'] is num ? m['sampling_hz'] as num : null,
+        rangeG: m['range_g'] is num ? m['range_g'] as num : null,
+        redcapValues: m['redcap'] is YamlMap
+            ? {for (final e in (m['redcap'] as YamlMap).entries) e.key.toString(): e.value.toString()}
+            : const {},
       );
     }
 
@@ -324,6 +398,7 @@ class StudyConfig {
       participantLabel: (doc['participant_label'] ?? doc['participant_folder'])?.toString() ?? '{id}',
       redcap: redcap,
       enrolment: enrolment,
+      sensorLog: sensorLog,
       lptFiles: strings(doc['lpt_files']),
       ignoreFiles: strings(doc['ignore_files']),
       slots: slots,

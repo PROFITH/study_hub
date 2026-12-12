@@ -70,52 +70,93 @@ ignore_files:
   - desktop.ini
   - Thumbs.db
 
+# "Prepare <visit>" writes one row of this repeating instrument per unit, in
+# the visit's event. Each slot's `redcap` holds its own codes (device,
+# location, side); the rest comes from the plan. A row whose file is already
+# there is updated, never repeated.
+sensor_log:
+  instrument: sensor_log
+  serial: sl_serial
+  sampling_hz: sl_fs_hz
+  range_g: sl_range_g
+  file: sl_file
+  period: {field: sl_period, lab: 1, free_living: 2}
+
+# Sampling rate and range of each slot are those of the LPT protocol; they
+# go to the visit plan the technician follows when programming the devices.
 slots:
   matrix_wnd:
     device: Matrix
     site: non-dominant wrist
+    redcap: {sl_device: 3, sl_location: 1}
+    sampling_hz: 25
+    range_g: 8
     files: ['{participant}_{visit}_{slot}.bin']
   ax3_wnd:
     device: AX3
     site: non-dominant wrist
+    redcap: {sl_device: 1, sl_location: 1}
+    sampling_hz: 100
+    range_g: 8
     files: ['{participant}_{visit}_{slot}.cwa']
   ax3_wd:
     device: AX3
     site: dominant wrist
+    redcap: {sl_device: 1, sl_location: 2}
+    sampling_hz: 100
+    range_g: 8
     files: ['{participant}_{visit}_{slot}.cwa']
   sens_thigh:
     device: SENS
     site: thigh
+    redcap: {sl_device: 4, sl_location: 3}
+    sampling_hz: 12.5
+    range_g: 2
     files: ['{participant}_{visit}_{slot}.csv']
   ax6_shoe_l:
     device: AX6
     site: left shoe
+    redcap: {sl_device: 2, sl_location: 6, sl_side: 1}
+    sampling_hz: 100
+    range_g: 16
     files: ['{participant}_{visit}_{slot}.cwa']
   ax6_shoe_r:
     device: AX6
     site: right shoe
+    redcap: {sl_device: 2, sl_location: 6, sl_side: 2}
+    sampling_hz: 100
+    range_g: 16
     files: ['{participant}_{visit}_{slot}.cwa']
   ax6_ankle_l:
     device: AX6
     site: left ankle
+    redcap: {sl_device: 2, sl_location: 11, sl_side: 1}
+    sampling_hz: 100
+    range_g: 16
     files: ['{participant}_{visit}_{slot}.cwa']
   ax6_ankle_r:
     device: AX6
     site: right ankle
+    redcap: {sl_device: 2, sl_location: 11, sl_side: 2}
+    sampling_hz: 100
+    range_g: 16
     files: ['{participant}_{visit}_{slot}.cwa']
   polar_h10:
     device: Polar H10
     site: chest
+    redcap: {sl_device: 5, sl_location: 4}
     written_by: lpt
     files: ['polar_*_{slot}_*.csv']
   verity_arm:
     device: Polar Verity Sense
     site: non-dominant upper arm
+    redcap: {sl_device: 6, sl_location: 5, sl_dominance: 2}
     written_by: lpt
     files: ['polar_*_{slot}_*.csv']
   cam_room:
     device: Camera
     site: room
+    redcap: {sl_device: 8, sl_location: 8}
     written_by: lpt
     files: ['*.mp4']
     # Without this permission in REDCap no video is expected.

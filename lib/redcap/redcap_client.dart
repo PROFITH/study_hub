@@ -155,6 +155,47 @@ class RedcapClient {
     final saved = data is List ? data.map((e) => e.toString()).toList() : const <String>[];
     if (!saved.contains(id)) throw RedcapError('REDCap did not confirm the new participant $id: $data');
   }
+
+  /// The rows of the repeating [instrument] of [recordId] in [event], with
+  /// [fields] and their instance number.
+  Future<List<Map<String, String>>> repeatingRows(
+    String recordId,
+    String instrument,
+    List<String> fields, {
+    String? event,
+    String recordIdField = 'record_id',
+  }) async {
+    final asked = {recordIdField, ...fields}.toList();
+    final data = await _post({
+      'content': 'record',
+      'type': 'flat',
+      'records[0]': recordId,
+      if (event != null && event.isNotEmpty) 'events[0]': event,
+      for (var i = 0; i < asked.length; i++) 'fields[$i]': asked[i],
+    });
+    if (data is! List) throw const RedcapError('REDCap did not return a list of records.');
+    return [
+      for (final row in data)
+        if (row is Map && row['redcap_repeat_instrument']?.toString() == instrument)
+          {for (final e in row.entries) e.key.toString(): e.value?.toString() ?? ''},
+    ];
+  }
+
+  /// Saves [rows] (flat, with their record, event and instance). Returns how
+  /// many records REDCap says it saved.
+  Future<int> importRows(List<Map<String, String>> rows) async {
+    final data = await _post({
+      'content': 'record',
+      'action': 'import',
+      'type': 'flat',
+      'overwriteBehavior': 'normal',
+      'returnContent': 'count',
+      'data': jsonEncode(rows),
+    });
+    final count = data is Map ? int.tryParse(data['count']?.toString() ?? '') : null;
+    if (count == null) throw RedcapError('REDCap did not confirm the rows: $data');
+    return count;
+  }
 }
 
 /// Merges the rows of a flat export (one per record and event) into one

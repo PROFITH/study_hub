@@ -25,7 +25,10 @@ class Phase {
   /// The next visit (or the free-living period under way).
   final VisitConfig? visit;
 
-  const Phase(this.kind, [this.visit]);
+  /// The next laboratory visit has its plan saved ("Prepare Day 0" done).
+  final bool prepared;
+
+  const Phase(this.kind, [this.visit, this.prepared = false]);
 
   String get label => switch (kind) {
     PhaseKind.noConsent => 'No consent',
@@ -44,7 +47,12 @@ class Phase {
 /// a free-living period comes right before it after a visit already done. A
 /// free-living period with no laboratory visit after it (a study of free
 /// living only) is the phase while its files are not all there.
-Phase deducePhase(StudyConfig config, {required bool consented, required List<VisitCheck> checks}) {
+Phase deducePhase(
+  StudyConfig config, {
+  required bool consented,
+  required List<VisitCheck> checks,
+  Set<String> preparedVisits = const {},
+}) {
   if (!consented) return const Phase(PhaseKind.noConsent);
   final byCode = {for (final c in checks) c.visit.code: c};
 
@@ -64,7 +72,7 @@ Phase deducePhase(StudyConfig config, {required bool consented, required List<Vi
       if (anyLabDone && pendingFreeLiving != null) {
         return Phase(PhaseKind.freeLiving, pendingFreeLiving);
       }
-      return Phase(PhaseKind.labVisitPending, visit);
+      return Phase(PhaseKind.labVisitPending, visit, preparedVisits.contains(visit.code));
     }
     anyLabDone = true;
     pendingFreeLiving = null;

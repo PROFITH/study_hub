@@ -8,6 +8,7 @@ import '../main.dart' show appVersion;
 import '../study/file_check.dart';
 import '../study/phase.dart';
 import 'new_participant_dialog.dart';
+import 'prepare_visit_dialog.dart';
 import 'settings_dialog.dart';
 
 class HomePage extends StatefulWidget {
@@ -36,6 +37,20 @@ class _HomePageState extends State<HomePage> {
     } on ProcessException catch (e) {
       _snack('Could not open ${target.name}: ${e.message}');
     }
+  }
+
+  Future<void> _sync() async {
+    final r = await c.syncToServer();
+    if (!mounted) return;
+    if (r == null) {
+      _snack('The server copy cannot be reached: ${c.serverRoot}');
+      return;
+    }
+    final mb = (r.bytesCopied / 1024 / 1024).toStringAsFixed(1);
+    final text = r.filesCopied == 0 && r.foldersCreated == 0
+        ? 'The server copy was already up to date.'
+        : 'Copied to the server: ${r.filesCopied} files ($mb MB), ${r.foldersCreated} new folders.';
+    _snack(r.errors.isEmpty ? text : '$text ${r.errors.length} could not be copied: ${r.errors.first}');
   }
 
   Future<void> _newParticipant() async {
@@ -82,7 +97,12 @@ class _HomePageState extends State<HomePage> {
           body: Column(
             children: [
               _launchBar(context),
-              if (c.loading) const LinearProgressIndicator(),
+              if (c.loading || c.syncing) const LinearProgressIndicator(),
+              if (c.syncing && c.syncProgress.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                  child: Text('Copying ${c.syncProgress}', style: Theme.of(context).textTheme.bodySmall),
+                ),
               ..._banners(context),
               const Divider(height: 1),
               Expanded(
@@ -149,6 +169,14 @@ class _HomePageState extends State<HomePage> {
             icon: const Icon(Icons.folder_open),
             label: const Text('Sessions folder'),
           ),
+          if (c.serverRoot != null)
+            OutlinedButton.icon(
+              onPressed: c.syncing || c.loading ? null : _sync,
+              icon: c.syncing
+                  ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Icon(Icons.cloud_upload_outlined),
+              label: Text(c.syncing ? 'Copying…' : 'Sync to server'),
+            ),
           if (c.serverRoot != null)
             SegmentedButton<CheckedRoot>(
               segments: const [
@@ -272,13 +300,20 @@ class _HomePageState extends State<HomePage> {
         ),
         SelectableText(folder, style: Theme.of(context).textTheme.bodySmall),
         const SizedBox(height: 12),
-        for (final check in ps.checks) _visitCard(context, check),
+        for (final check in ps.checks) _visitCard(context, ps, check),
       ],
     );
   }
 
-  Widget _visitCard(BuildContext context, VisitCheck v) {
+  Future<void> _prepare(ParticipantState ps, VisitCheck v) async {
+    final saved = await showPrepareVisitDialog(context, c, ps, v.visit);
+    if (saved && mounted) _snack('${v.visit.label} of ${ps.recordId} prepared.');
+  }
+
+  Widget _visitCard(BuildContext context, ParticipantState ps, VisitCheck v) {
     final theme = Theme.of(context);
+    final preparedAt = ps.prepared[v.visit.code];
+    final canPrepare = v.visit.isLab && !v.lptSessionDone && c.root == CheckedRoot.local;
     final subtitle = !v.folderExists
         ? 'No ${v.visit.folder} folder'
         : v.complete
@@ -297,8 +332,21 @@ class _HomePageState extends State<HomePage> {
         ),
         title: Text(v.visit.label + (v.visit.lptProtocol == null ? '' : ' · protocol ${v.visit.lptProtocol}')),
         subtitle: Text(subtitle),
+        trailing: canPrepare
+            ? FilledButton.tonalIcon(
+                onPressed: () => _prepare(ps, v),
+                icon: Icon(preparedAt == null ? Icons.playlist_add_check : Icons.edit_note),
+                label: Text(preparedAt == null ? 'Prepare ${v.visit.label}' : 'Edit plan'),
+              )
+            : null,
         childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
         children: [
+          if (preparedAt != null)
+            ListTile(
+              dense: true,
+              leading: const Icon(Icons.playlist_add_check, color: Colors.blue),
+              title: Text('Prepared ${_date(preparedAt)} at ${_hhmm(preparedAt)}'),
+            ),
           for (final s in v.slots)
             ListTile(
               dense: true,
@@ -349,6 +397,9 @@ class _HomePageState extends State<HomePage> {
     SlotStatus.missing => const Icon(Icons.close, color: Colors.orange),
     SlotStatus.notExpected => const Icon(Icons.remove, color: Colors.grey),
   };
+
+  static String _date(DateTime t) =>
+      '${t.year}-${t.month.toString().padLeft(2, '0')}-${t.day.toString().padLeft(2, '0')}';
 
   static String _hhmm(DateTime t) => '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
 

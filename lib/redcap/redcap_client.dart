@@ -28,8 +28,8 @@ class ParticipantRecord {
   String field(String name) => fields[name] ?? '';
 }
 
-/// Talks to the REDCap API. The only call that writes is
-/// [createParticipant], which adds a new record and never changes one.
+/// Talks to the REDCap API. It writes only with [createParticipant], which
+/// adds a new record and never changes one, and [importRows].
 class RedcapClient {
   final String url;
   final String token;
@@ -45,7 +45,9 @@ class RedcapClient {
 
   void close() => _http.close();
 
-  Future<Object?> _post(Map<String, String> body) async {
+  /// Sends [body] and returns REDCap's answer as text. An error status is
+  /// turned into a [RedcapError] with REDCap's own message.
+  Future<String> _postText(Map<String, String> body) async {
     if (token.isEmpty) throw const RedcapError('There is no REDCap token on this computer (Settings).');
     final http.Response response;
     try {
@@ -57,20 +59,105 @@ class RedcapClient {
     } on Exception catch (e) {
       throw RedcapError('Could not connect to REDCap ($url): $e');
     }
-    final Object? decoded;
-    try {
-      decoded = jsonDecode(utf8.decode(response.bodyBytes));
-    } on FormatException {
-      throw RedcapError('REDCap answered something that is not JSON (HTTP ${response.statusCode}).');
-    }
+    final text = utf8.decode(response.bodyBytes);
     if (response.statusCode != 200) {
-      final error = decoded is Map ? decoded['error']?.toString() : null;
+      String? error;
+      try {
+        final decoded = jsonDecode(text);
+        error = decoded is Map ? decoded['error']?.toString() : null;
+      } on FormatException {
+        error = null;
+      }
       if (response.statusCode == 403) {
         throw RedcapError('REDCap refused the token (HTTP 403)${error == null ? '' : ': $error'}.');
       }
       throw RedcapError('REDCap returned HTTP ${response.statusCode}${error == null ? '' : ': $error'}.');
     }
-    return decoded;
+    return text;
+  }
+
+  Future<Object?> _post(Map<String, String> body) async {
+    final text = await _postText(body);
+    try {
+      return jsonDecode(text);
+    } on FormatException {
+      throw const RedcapError('REDCap answered something that is not JSON.');
+    }
+  }
+
+  /// REDCap answers some calls (survey links) with the bare text; anything
+  /// that is not a web address is an error.
+  Future<String> _link(Map<String, String> body, String what) async {
+    final text = (await _postText(body)).trim();
+    if (text.startsWith('https://') || text.startsWith('http://')) return text;
+    String? error;
+    try {
+      final decoded = jsonDecode(text);
+      error = decoded is Map ? decoded['error']?.toString() : null;
+    } on FormatException {
+      error = null;
+    }
+    throw RedcapError('REDCap gave no $what${error == null ? '' : ': $error'}.');
+  }
+
+  /// The link to the survey of [instrument] for [recordId] in [event]. The
+  /// instrument must be enabled as a survey in the project (and in that
+  /// event). REDCap makes the link when it is asked; nothing is sent to the
+  /// participant.
+  Future<String> surveyLink(String recordId, String instrument, {String? event, int instance = 1}) => _link({
+    'content': 'surveyLink',
+    'record': recordId,
+    'instrument': instrument,
+    if (event != null && event.isNotEmpty) 'event': event,
+    'repeat_instance': '$instance',
+  }, 'survey link for $instrument');
+
+  /// The link to the participant's survey queue (every survey that is
+  /// their turn, one after the other). The project must have the survey
+  /// queue on.
+  Future<String> surveyQueueLink(String recordId) =>
+      _link({'content': 'surveyQueueLink', 'record': recordId}, 'survey queue link');
+
+  /// Instrument name → its label, in the project's order.
+  Future<Map<String, String>> instrumentLabels() async {
+    final data = await _post({'content': 'instrument'});
+    if (data is! List) throw const RedcapError('REDCap did not return the instruments.');
+    return {
+      for (final m in data)
+        if (m is Map) m['instrument_name'].toString(): m['instrument_label']?.toString() ?? '',
+    };
+  }
+
+  /// The status of each of [instruments] for [recordId] in [event]: the
+  /// value of its `<instrument>_complete` field (`0` incomplete, `1`
+  /// unverified, `2` complete; empty when nothing was saved).
+  Future<Map<String, String>> formStatus(
+    String recordId,
+    List<String> instruments, {
+    String? event,
+    String recordIdField = 'record_id',
+  }) async {
+    if (instruments.isEmpty) return const {};
+    final fields = [recordIdField, for (final i in instruments) '${i}_complete'];
+    final data = await _post({
+      'content': 'record',
+      'type': 'flat',
+      'records[0]': recordId,
+      if (event != null && event.isNotEmpty) 'events[0]': event,
+      for (var i = 0; i < fields.length; i++) 'fields[$i]': fields[i],
+    });
+    if (data is! List) throw const RedcapError('REDCap did not return a list of records.');
+    final out = {for (final i in instruments) i: ''};
+    for (final row in data) {
+      if (row is! Map) continue;
+      // Rows of repeating instruments carry the status of their own form only.
+      if ((row['redcap_repeat_instrument']?.toString() ?? '').isNotEmpty) continue;
+      for (final i in instruments) {
+        final v = row['${i}_complete']?.toString() ?? '';
+        if (v.isNotEmpty && out[i]!.isEmpty) out[i] = v;
+      }
+    }
+    return out;
   }
 
   /// The project title, to show which project the token opens.

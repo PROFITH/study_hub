@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../hub_controller.dart';
 import '../launch/launcher.dart';
 import '../main.dart' show appVersion;
+import '../redcap/redcap_client.dart';
 import '../study/file_check.dart';
 import '../study/phase.dart';
 import '../study/study_config.dart';
@@ -14,6 +15,7 @@ import 'new_participant_dialog.dart';
 import 'prepare_visit_dialog.dart';
 import 'settings_dialog.dart';
 import 'study_setup_page.dart';
+import 'survey_dialogs.dart';
 
 class HomePage extends StatefulWidget {
   final HubController controller;
@@ -66,10 +68,12 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _newParticipant() async {
-    final id = await showNewParticipantDialog(context, c);
-    if (id == null || !mounted) return;
+    final created = await showNewParticipantDialog(context, c);
+    if (created == null || !mounted) return;
+    final (id, digital) = created;
     setState(() => _selected = id);
     _snack('$id created in REDCap.');
+    if (digital) await _digitalConsent(id);
   }
 
   Future<void> _openFolder(String path) async {
@@ -325,6 +329,17 @@ class _HomePageState extends State<HomePage> {
             const SizedBox(width: 12),
             Chip(avatar: _phaseIcon(ps.phase.kind), label: Text(ps.phase.label)),
             const Spacer(),
+            if (ps.phase.kind == PhaseKind.noConsent &&
+                ps.redcap != null &&
+                (cfg.enrolment?.hasDigitalConsent ?? false) &&
+                c.settings.redcapToken.trim().isNotEmpty) ...[
+              FilledButton.icon(
+                onPressed: () => _digitalConsent(ps.recordId),
+                icon: const Icon(Icons.draw_outlined),
+                label: const Text('Digital consent'),
+              ),
+              const SizedBox(width: 8),
+            ],
             OutlinedButton.icon(
               onPressed: () => _openFolder(folder),
               icon: const Icon(Icons.folder_open),
@@ -346,6 +361,24 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  Future<void> _digitalConsent(String id) async {
+    try {
+      final link = await c.consentLink(id);
+      if (!mounted) return;
+      await showSurveyLinkDialog(
+        context,
+        title: 'Consent · $id',
+        link: link,
+        note:
+            'The participant reads and signs the consent in REDCap (e-Consent). '
+            'Once signed, read REDCap again (↻) and the phase changes.',
+      );
+      await c.refresh();
+    } on RedcapError catch (e) {
+      _snack(e.message);
+    }
+  }
+
   Future<void> _prepare(ParticipantState ps, VisitCheck v) async {
     final saved = await showPrepareVisitDialog(context, c, ps, v.visit);
     if (saved && mounted) _snack('${v.visit.label} of ${ps.recordId} prepared.');
@@ -358,6 +391,8 @@ class _HomePageState extends State<HomePage> {
     // A lab visit until LPT ran it; a free-living period until its files are back.
     final canPrepare =
         c.root == CheckedRoot.local && (v.visit.isLab ? !v.lptSessionDone : !(v.folderExists && v.complete));
+    // Surveys need the token and a participant REDCap has.
+    final hasSurveys = v.visit.surveys.isNotEmpty && ps.redcap != null && c.settings.redcapToken.trim().isNotEmpty;
     final subtitle = !v.folderExists
         ? 'No ${v.visit.folder} folder'
         : v.complete
@@ -376,13 +411,25 @@ class _HomePageState extends State<HomePage> {
         ),
         title: Text(v.visit.label + (v.visit.lptProtocol == null ? '' : ' · protocol ${v.visit.lptProtocol}')),
         subtitle: Text(subtitle),
-        trailing: canPrepare
-            ? FilledButton.tonalIcon(
-                onPressed: () => _prepare(ps, v),
-                icon: Icon(preparedAt == null ? Icons.playlist_add_check : Icons.edit_note),
-                label: Text(preparedAt == null ? 'Prepare ${v.visit.label}' : 'Edit plan'),
-              )
-            : null,
+        trailing: !canPrepare && !hasSurveys
+            ? null
+            : Wrap(
+                spacing: 8,
+                children: [
+                  if (hasSurveys)
+                    OutlinedButton.icon(
+                      onPressed: () => showSurveysDialog(context, c, ps.recordId, v.visit),
+                      icon: const Icon(Icons.assignment_outlined),
+                      label: Text('Questionnaires (${v.visit.surveys.length})'),
+                    ),
+                  if (canPrepare)
+                    FilledButton.tonalIcon(
+                      onPressed: () => _prepare(ps, v),
+                      icon: Icon(preparedAt == null ? Icons.playlist_add_check : Icons.edit_note),
+                      label: Text(preparedAt == null ? 'Prepare ${v.visit.label}' : 'Edit plan'),
+                    ),
+                ],
+              ),
         childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
         children: [
           if (summary != null)

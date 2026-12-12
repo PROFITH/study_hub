@@ -34,6 +34,10 @@ class SlotConfig {
   /// The slot's own values in the sensor log (device, location, side codes).
   final Map<String, String> redcapValues;
 
+  /// How the participant's phone app names the unit in its non-wear log
+  /// (`Tobillo, izquierda`); the site when not set.
+  final String? phoneName;
+
   const SlotConfig({
     required this.id,
     required this.device,
@@ -44,6 +48,7 @@ class SlotConfig {
     this.samplingHz,
     this.rangeG,
     this.redcapValues = const {},
+    this.phoneName,
   });
 
   bool get writtenByLpt => writtenBy == 'lpt';
@@ -65,6 +70,10 @@ class VisitConfig {
   final String? lptProtocol;
   final List<String> slots;
 
+  /// REDCap instruments the participant fills in as surveys at this visit,
+  /// in order (`sociodemographics`).
+  final List<String> surveys;
+
   const VisitConfig({
     required this.code,
     required this.label,
@@ -73,6 +82,7 @@ class VisitConfig {
     required this.slots,
     this.redcapEvent,
     this.lptProtocol,
+    this.surveys = const [],
   });
 
   bool get isLab => kind == VisitKind.lab;
@@ -119,7 +129,38 @@ class EnrolmentConfig {
   /// Fields that must be `1` (yes) to create the participant.
   final List<String> requiredYes;
 
-  const EnrolmentConfig({this.event, this.fields = const [], this.requiredYes = const []});
+  /// The consent survey (REDCap e-Consent) the participant signs on screen;
+  /// null when consent is only signed on paper.
+  final String? digitalConsentInstrument;
+
+  const EnrolmentConfig({
+    this.event,
+    this.fields = const [],
+    this.requiredYes = const [],
+    this.digitalConsentInstrument,
+  });
+
+  bool get hasDigitalConsent => digitalConsentInstrument != null;
+}
+
+/// Where `Prepare (free living)` writes the units the participant takes
+/// home, so the phone app (healthy_tracker) lists them in its non-wear log
+/// before the laboratory session ends: a name field and a reference field
+/// per unit, in a form that is not repeating (`onboarding_config`).
+class PhoneDevicesConfig {
+  /// Name field and reference field of each place, in order.
+  final List<(String, String)> fields;
+
+  /// Text of each reference: `{device}`, `{serial}` and `{slot}` are
+  /// replaced. The default is LPT's, so both write the same.
+  final String reference;
+
+  /// Other fields set at the same time (`enable_non_wear: 1`).
+  final Map<String, String> alsoSet;
+
+  const PhoneDevicesConfig({required this.fields, this.reference = defaultReference, this.alsoSet = const {}});
+
+  static const defaultReference = '{device} · nº {serial} · {slot}';
 }
 
 class RedcapFieldsConfig {
@@ -179,6 +220,9 @@ class StudyConfig {
 
   /// Null: preparing a visit only writes the plan file.
   final SensorLogConfig? sensorLog;
+
+  /// Null: the free-living units are not written for the phone app.
+  final PhoneDevicesConfig? phoneDevices;
   final List<String> lptFiles;
 
   /// Patterns of files that may be in a folder without being an error.
@@ -197,6 +241,7 @@ class StudyConfig {
     required this.redcap,
     this.enrolment,
     this.sensorLog,
+    this.phoneDevices,
     required this.lptFiles,
     this.ignoreFiles = const [],
     required this.slots,
@@ -238,7 +283,15 @@ class StudyConfig {
       ?log.initializedAtField,
     ],
     for (final s in slots.values) ...s.redcapValues.keys,
+    if (phoneDevices case final phone?) ...[
+      for (final (name, reference) in phone.fields) ...[name, reference],
+      ...phone.alsoSet.keys,
+    ],
   };
+
+  /// The REDCap event of a visit: its own, or for a free-living period the
+  /// one of the visit that hands its units out.
+  String? eventOf(VisitConfig visit) => visit.isLab ? visit.redcapEvent : handedOutAt(visit)?.redcapEvent;
 
   static final _numberSlot = RegExp(r'\{n(?::(\d+))?\}');
 
@@ -342,6 +395,7 @@ class StudyConfig {
         event: enrolmentMap['event']?.toString(),
         fields: strings(enrolmentMap['fields']),
         requiredYes: strings(enrolmentMap['required_yes']),
+        digitalConsentInstrument: enrolmentMap['digital_consent']?.toString(),
       );
       for (final f in enrolment.requiredYes) {
         if (!enrolment.fields.contains(f)) {
@@ -372,6 +426,29 @@ class StudyConfig {
       );
     }
 
+    final phoneMap = doc['phone_devices'];
+    PhoneDevicesConfig? phoneDevices;
+    if (phoneMap != null) {
+      if (phoneMap is! YamlMap) throw const StudyConfigError('"phone_devices" must have "fields".');
+      final pairs = <(String, String)>[];
+      final rawFields = phoneMap['fields'];
+      if (rawFields is! YamlList || rawFields.isEmpty) {
+        throw const StudyConfigError('"phone_devices.fields" must list [name field, reference field] pairs.');
+      }
+      for (final f in rawFields) {
+        if (f is! YamlList || f.length != 2) {
+          throw const StudyConfigError('Each entry of "phone_devices.fields" is [name field, reference field].');
+        }
+        pairs.add((f[0].toString(), f[1].toString()));
+      }
+      final also = phoneMap['also_set'];
+      phoneDevices = PhoneDevicesConfig(
+        fields: pairs,
+        reference: phoneMap['reference']?.toString() ?? PhoneDevicesConfig.defaultReference,
+        alsoSet: also is YamlMap ? {for (final e in also.entries) e.key.toString(): e.value.toString()} : const {},
+      );
+    }
+
     final slotsMap = doc['slots'];
     if (slotsMap is! YamlMap || slotsMap.isEmpty) {
       throw const StudyConfigError('The "slots" section (sensor slots) is missing.');
@@ -395,6 +472,7 @@ class StudyConfig {
         redcapValues: m['redcap'] is YamlMap
             ? {for (final e in (m['redcap'] as YamlMap).entries) e.key.toString(): e.value.toString()}
             : const {},
+        phoneName: m['phone_name']?.toString(),
       );
     }
 
@@ -427,6 +505,7 @@ class StudyConfig {
           redcapEvent: v['redcap_event']?.toString(),
           lptProtocol: v['lpt_protocol']?.toString(),
           slots: visitSlots,
+          surveys: strings(v['surveys']),
         ),
       );
     }
@@ -462,6 +541,7 @@ class StudyConfig {
       redcap: redcap,
       enrolment: enrolment,
       sensorLog: sensorLog,
+      phoneDevices: phoneDevices,
       lptFiles: strings(doc['lpt_files']),
       ignoreFiles: strings(doc['ignore_files']),
       slots: slots,

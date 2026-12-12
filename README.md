@@ -13,21 +13,25 @@ It starts with RUN4HEALTH, then WEARGAP and other studies of the group. Each stu
 - **Participants and phase.** Reads the `record_id` and the consent from REDCap and looks for the participant folders. The phase is deduced: no consent, prepare the next visit, free living, files missing, complete.
 - **File check.** For each visit it compares the folder with what is expected: one file per sensor slot with its name (`R4H008_D0_ax6_ankle_l.cwa`), the Polar files and the video LPT writes (the video only with permission), and LPT's own session files. It flags empty files and files that match nothing (downloads not renamed). It can look at the laboratory computer or at the server copy.
 - **Shortcuts.** Buttons that open LPT and SAVES Studio (only those the study uses) and the folders.
+- **Questionnaires.** Each visit card lists the REDCap surveys of that visit, says which are complete and gives each link as a QR code for the participant's phone, in this computer's browser or as text; the survey queue gives them all in one link.
+- **Digital consent (optional).** "New participant" can create only the ID and open the consent survey (REDCap e-Consent); the participant signs on screen and study_hub reads only whether it is signed and what it authorises.
+- **Units for the phone app.** Preparing free living also writes the units the participant takes home in `onboarding_config`, so healthy_tracker lists them before LPT finishes the session.
 
-In REDCap it only creates participants and writes the sensor log of a prepared visit. The unit inventory, assigning units to participants, the preparation LPT reads and questionnaires by link come later.
+In REDCap it creates participants (only the ID with a digital consent), writes the sensor log of a prepared visit and the free-living units in `onboarding_config`. The unit inventory, assigning units to participants and the preparation LPT reads come later. How to set up REDCap for the questionnaires and the digital consent: `docs/redcap_surveys.md`.
 
 ## Study configuration
 
 `assets/studies/run4health.yaml` comes with the app. Another study is chosen in Settings with its `.yaml` file. It defines:
 
 - `study`, `id_prefix`, `participant_id` (`{prefix}{n:3}`: R4H001), `participant_label` (folder and file start, `{id}`), `sessions_root`, `server_root`;
-- `enrolment`: the REDCap event and fields of "New participant", and those that must be yes (`required_yes`);
+- `enrolment`: the REDCap event and fields of "New participant", those that must be yes (`required_yes`) and, optionally, the consent survey (`digital_consent`);
+- `phone_devices`: the name and reference fields of `onboarding_config` where the free-living units go, the text of the reference and other fields set with them (`also_set`); each slot's `phone_name` is how the phone app names it;
 - `sensor_log`: the repeating instrument and fields "Prepare" writes; each slot's `redcap` holds its codes (device, location, side), and `sampling_hz` and `range_g` its settings;
 - `tools`: the programs it uses (`lpt`, `saves`);
 - `redcap`: address, the only fields that are read and the consent field;
 - `lpt_files` and `ignore_files`;
 - `slots`: each sensor slot with its device, site and file patterns (`{participant}_{visit}_{slot}.cwa`), who writes it (`written_by: lpt`) and the permission it needs (`requires_consent`);
-- `visits`: in order, laboratory (`lab`, with REDCap event and LPT protocol) or free living (`free_living`), with their folder and slots. Free-living files go to their own folder (`R4H008\FL`), never inside a laboratory visit folder, because SAVES loads every sensor file of a session folder and its subfolders.
+- `visits`: in order, laboratory (`lab`, with REDCap event and LPT protocol) or free living (`free_living`), with their folder, slots and the instruments the participant fills in as surveys (`surveys`). Free-living files go to their own folder (`R4H008\FL`), never inside a laboratory visit folder, because SAVES loads every sensor file of a session folder and its subfolders.
 
 ## REDCap token
 

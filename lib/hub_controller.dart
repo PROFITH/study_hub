@@ -11,6 +11,7 @@ import 'redcap/redcap_field.dart';
 import 'settings/settings_store.dart';
 import 'study/file_check.dart';
 import 'study/phase.dart';
+import 'study/phone_devices.dart';
 import 'study/sensor_log.dart';
 import 'study/study_config.dart';
 import 'study/visit_plan.dart';
@@ -288,6 +289,11 @@ class HubController extends ChangeNotifier {
         wanted: wantedFields(cfg, builtIn: builtIn, studyOwn: own, added: added),
         formsByEvent: formsByEvent,
         repeating: repeating,
+        surveysEnabled: switch (info['surveys_enabled']?.toString()) {
+          '1' => true,
+          '0' => false,
+          _ => null,
+        },
         notes: notes,
       );
     } finally {
@@ -394,6 +400,58 @@ class HubController extends ChangeNotifier {
     await refresh();
   }
 
+  /// The surveys of [visit] for [participant]: label and status, in the
+  /// order of the study file.
+  Future<List<SurveyState>> surveysOf(String participant, VisitConfig visit) async {
+    final cfg = config!;
+    final client = _client();
+    try {
+      final labels = await client.instrumentLabels();
+      final missing = [
+        for (final i in visit.surveys)
+          if (!labels.containsKey(i)) i,
+      ];
+      if (missing.isNotEmpty) {
+        throw RedcapError('REDCap has no instrument ${missing.join(', ')}: check the study file.');
+      }
+      final status = await client.formStatus(participant, visit.surveys, event: cfg.eventOf(visit));
+      return [for (final i in visit.surveys) SurveyState(i, labels[i]!.isEmpty ? i : labels[i]!, status[i] ?? '')];
+    } finally {
+      client.close();
+    }
+  }
+
+  /// The link to one survey of [visit] for [participant].
+  Future<String> surveyLink(String participant, VisitConfig visit, String instrument) async {
+    final client = _client();
+    try {
+      return await client.surveyLink(participant, instrument, event: config!.eventOf(visit));
+    } finally {
+      client.close();
+    }
+  }
+
+  /// The link to the participant's survey queue.
+  Future<String> surveyQueueLink(String participant) async {
+    final client = _client();
+    try {
+      return await client.surveyQueueLink(participant);
+    } finally {
+      client.close();
+    }
+  }
+
+  /// The link to the consent survey (REDCap e-Consent) of [participant].
+  Future<String> consentLink(String participant) async {
+    final enrolment = config!.enrolment!;
+    final client = _client();
+    try {
+      return await client.surveyLink(participant, enrolment.digitalConsentInstrument!, event: enrolment.event);
+    } finally {
+      client.close();
+    }
+  }
+
   bool syncing = false;
   String syncProgress = '';
 
@@ -482,6 +540,20 @@ class HubController extends ChangeNotifier {
           }
         } finally {
           client.close();
+        }
+      }
+      // The units the participant takes home, for the phone app: written
+      // now so the app can be set up before the laboratory session ends.
+      final phone = cfg.phoneDevices;
+      if (phone != null && settings.redcapToken.trim().isNotEmpty) {
+        final row = phoneDevicesRow(cfg, phone, plan, event: plan.redcapEvent);
+        if (row != null) {
+          final client = _client();
+          try {
+            await client.importRows([row]);
+          } finally {
+            client.close();
+          }
         }
       }
     } finally {
@@ -584,4 +656,19 @@ class HubController extends ChangeNotifier {
     loading = false;
     notifyListeners();
   }
+}
+
+/// One survey of a visit as REDCap has it for a participant.
+class SurveyState {
+  final String instrument;
+  final String label;
+
+  /// `<instrument>_complete`: `2` complete, `1` unverified, `0` incomplete,
+  /// empty when nothing was saved.
+  final String status;
+
+  const SurveyState(this.instrument, this.label, this.status);
+
+  bool get complete => status == '2';
+  bool get started => status.isNotEmpty;
 }

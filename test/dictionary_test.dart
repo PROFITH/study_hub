@@ -94,16 +94,32 @@ void main() {
       existing: existing,
       wanted: wantedFields(config, builtIn: builtIn, studyOwn: own),
       formsByEvent: {
-        'da_0__visita_inici_arm_1': {'consent_and_inclusion_crit', 'sensor_log'},
+        'da_0__visita_inici_arm_1': {
+          'consent_and_inclusion_crit',
+          'sensor_log',
+          'sociodemographics',
+          'supplements_inventory',
+        },
         'da_8__visita_final_arm_1': {},
       },
       repeating: {
         'da_0__visita_inici_arm_1': {'sensor_log'},
       },
+      surveysEnabled: false,
     );
     expect(check.of(FieldStatus.conflict).single.wanted.name, 'sl_location');
     expect(check.warnings.where((w) => w.contains('sl_location has no choice')), isNotEmpty);
-    expect(check.warnings.where((w) => w.contains('not in the event da_8__visita_final_arm_1')), hasLength(1));
+    expect(
+      check.warnings.where((w) => w.contains('"sensor_log" is not in the event da_8__visita_final_arm_1')),
+      hasLength(1),
+    );
+    expect(
+      check.warnings.where((w) => w.contains('not in the event da_8__visita_final_arm_1 (Day 8 questionnaires)')),
+      hasLength(3),
+    );
+    expect(check.warnings.where((w) => w.contains('da_0') && w.contains('questionnaires')), isEmpty);
+    expect(check.warnings.where((w) => w.contains('Surveys are off')), hasLength(1));
+    expect(check.warnings.where((w) => w.contains('e-Consent framework')), hasLength(1));
     expect(check.warnings.where((w) => w.contains('not repeating in da_8__visita_final_arm_1')), hasLength(1));
   });
 

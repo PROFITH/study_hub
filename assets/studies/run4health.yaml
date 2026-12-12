@@ -46,6 +46,10 @@ redcap:
   fields: [record_id, ci, fecha_ci, ci_video]
   consent_field: ci
   consent_date_field: fecha_ci
+  # The study's own fields (consent), in REDCap's dictionary format. With
+  # study_hub's own (sensor_log), "Check REDCap dictionary" adds to the
+  # project the ones it lacks, never changing those it has.
+  dictionary: run4health_fields.csv
 
 # "New participant": study_hub proposes the next free ID (it can be changed),
 # checks that REDCap does not have it and fills in these fields. Labels, types and choices come from the REDCap data

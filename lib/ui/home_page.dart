@@ -8,6 +8,7 @@ import '../main.dart' show appVersion;
 import '../study/file_check.dart';
 import '../study/phase.dart';
 import '../study/study_config.dart';
+import 'dictionary_dialog.dart';
 import 'new_participant_dialog.dart';
 import 'prepare_visit_dialog.dart';
 import 'settings_dialog.dart';
@@ -95,6 +96,13 @@ class _HomePageState extends State<HomePage> {
                 tooltip: 'Read REDCap and the folders again',
                 onPressed: c.loading ? null : c.refresh,
                 icon: const Icon(Icons.refresh),
+              ),
+              IconButton(
+                tooltip: 'Check the REDCap dictionary',
+                onPressed: cfg == null || c.settings.redcapToken.trim().isEmpty
+                    ? null
+                    : () => showDictionaryDialog(context, c),
+                icon: const Icon(Icons.schema_outlined),
               ),
               IconButton(
                 tooltip: 'Settings of this computer',

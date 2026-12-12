@@ -1,0 +1,7 @@
+Variable / Field Name,Form Name,Section Header,Field Type,Field Label,"Choices, Calculations, OR Slider Labels",Field Note,Text Validation Type OR Show Slider Number,Text Validation Min,Text Validation Max,Identifier?,Branching Logic (Show field only if...),Required Field?,Custom Alignment,Question Number (surveys only),Matrix Group Name,Matrix Ranking?,Field Annotation
+record_id,consent_and_inclusion_crit,,text,ID del Participante,,Código alfanumérico único (ej. UGR_P001),,,,y,,y,,,,,
+ci,consent_and_inclusion_crit,,yesno,¿Ha firmado el consentimiento informado?,,,,,,,,y,,,,,
+fecha_ci,consent_and_inclusion_crit,,text,Fecha de firma del CI,,,date_dmy,,,,,y,,,,,
+ci_video,consent_and_inclusion_crit,,yesno,Acepta la grabación en vídeo de las actividades,,Solo si el consentimiento aprobado incluye esta opción,,,,,,,,,,,
+ci_api,consent_and_inclusion_crit,,yesno,Autoriza el acceso a sus datos de Strava/Polar u otras plataformas,,Solo si el consentimiento aprobado incluye esta opción,,,,,,,,,,,
+ci_future_use,consent_and_inclusion_crit,,yesno,Autoriza el uso de sus datos en investigaciones futuras relacionadas,,Solo si el consentimiento aprobado incluye esta opción,,,,,,,,,,,

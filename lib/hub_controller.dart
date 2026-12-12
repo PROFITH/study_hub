@@ -4,6 +4,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:path/path.dart' as p;
 
+import 'redcap/dictionary.dart';
+import 'redcap/dictionary_check.dart';
 import 'redcap/redcap_client.dart';
 import 'redcap/redcap_field.dart';
 import 'settings/settings_store.dart';
@@ -129,6 +131,84 @@ class HubController extends ChangeNotifier {
   String participantFolder(String recordId) => p.join(checkedRoot ?? '', config!.participantFolderName(recordId));
 
   bool get canEnrol => config?.enrolment != null && settings.redcapToken.trim().isNotEmpty;
+
+  static const builtInDictionary = 'assets/redcap/study_hub_fields.csv';
+
+  /// The study's own dictionary: beside its configuration file, or bundled.
+  Future<List<DictionaryField>> _studyDictionary() async {
+    final name = config?.redcap.dictionary;
+    if (name == null || name.trim().isEmpty) return const [];
+    final path = settings.studyConfigPath.trim();
+    final text = path.isEmpty
+        ? await rootBundle.loadString('assets/studies/$name')
+        : await File(p.isAbsolute(name) ? name : p.join(p.dirname(path), name)).readAsString();
+    return dictionaryFromCsv(text);
+  }
+
+  /// Reads the project's dictionary and compares it with what the study
+  /// needs, plus the fields of [added] (another dictionary to bring in).
+  /// Reads only: REDCap is not changed.
+  Future<DictionaryCheck> checkRedcapDictionary({List<DictionaryField> added = const []}) async {
+    final cfg = config!;
+    final builtIn = dictionaryFromCsv(await rootBundle.loadString(builtInDictionary));
+    final own = await _studyDictionary();
+    final client = _client();
+    try {
+      final info = await client.projectInfo();
+      final existing = [for (final r in await client.dictionaryRows()) DictionaryField.fromApi(r)];
+      final longitudinal = info['is_longitudinal']?.toString() == '1';
+      final notes = <String>[];
+      Map<String, Set<String>>? formsByEvent;
+      Map<String, Set<String>>? repeating;
+      if (longitudinal) {
+        try {
+          formsByEvent = await client.formsByEvent();
+        } on RedcapError catch (e) {
+          notes.add('Could not read which forms each event has: ${e.message}');
+        }
+      }
+      try {
+        repeating = await client.repeatingForms();
+      } on RedcapError catch (e) {
+        notes.add('Could not read the repeating forms: ${e.message}');
+      }
+      final production = info['in_production']?.toString();
+      return checkDictionary(
+        cfg,
+        projectTitle: info['project_title']?.toString() ?? '',
+        inProduction: production == null ? null : production == '1',
+        longitudinal: longitudinal,
+        existing: existing,
+        wanted: wantedFields(cfg, builtIn: builtIn, studyOwn: own, added: added),
+        formsByEvent: formsByEvent,
+        repeating: repeating,
+        notes: notes,
+      );
+    } finally {
+      client.close();
+    }
+  }
+
+  /// Where the dictionary files go: Documents\study_hub\redcap.
+  String get dictionaryFolder {
+    final home = Platform.environment['USERPROFILE'] ?? Platform.environment['HOME'] ?? '.';
+    return p.join(home, 'Documents', 'study_hub', 'redcap');
+  }
+
+  /// Saves the project's dictionary as it is (the backup) and the merged
+  /// one. Returns their paths.
+  Future<(String backup, String merged)> saveDictionaryFiles(DictionaryCheck check) async {
+    final now = DateTime.now();
+    String two(int n) => n.toString().padLeft(2, '0');
+    final stamp = '${now.year}${two(now.month)}${two(now.day)}_${two(now.hour)}${two(now.minute)}${two(now.second)}';
+    final study = config?.study ?? 'study';
+    await Directory(dictionaryFolder).create(recursive: true);
+    final backup = p.join(dictionaryFolder, '${study}_dictionary_${stamp}_as_it_was.csv');
+    final merged = p.join(dictionaryFolder, '${study}_dictionary_${stamp}_with_new_fields.csv');
+    await File(backup).writeAsString(dictionaryToCsv(check.existing));
+    await File(merged).writeAsString(dictionaryToCsv(check.merged));
+    return (backup, merged);
+  }
 
   RedcapClient _client() => RedcapClient(url: redcapUrl, token: settings.redcapToken.trim());
 

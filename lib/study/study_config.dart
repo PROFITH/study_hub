@@ -128,22 +128,29 @@ class RedcapFieldsConfig {
   final String consentField;
   final String? consentDateField;
 
+  /// The study's own fields in REDCap's dictionary format (a CSV beside
+  /// this file, or bundled with the app): "Check REDCap dictionary" adds
+  /// those REDCap lacks. study_hub's own fields (sensor_log) come with it.
+  final String? dictionary;
+
   const RedcapFieldsConfig({
     required this.url,
     required this.fields,
     required this.consentField,
     this.consentDateField,
+    this.dictionary,
   });
 }
 
-/// Everything study_hub needs to know about one study: folders, visits,
-/// sensor slots and the files each one leaves.
 /// A web page the study uses (the SENS web app), shown as a button.
 class StudyLink {
   final String label;
   final String url;
   const StudyLink(this.label, this.url);
 }
+
+/// Everything study_hub needs to know about one study: folders, visits,
+/// sensor slots and the files each one leaves.
 
 class StudyConfig {
   final String study;
@@ -213,6 +220,25 @@ class StudyConfig {
     for (final v in visits)
       if (v.isLab) v,
   ];
+
+  /// Every REDCap field the configuration names: read, filled in at
+  /// enrolment, written in the sensor log, or the codes of the slots.
+  Set<String> get referencedRedcapFields => {
+    ...redcap.fields,
+    ?redcap.consentDateField,
+    redcap.consentField,
+    ...?enrolment?.fields,
+    if (sensorLog case final log?) ...[
+      ?log.serialField,
+      ?log.samplingHzField,
+      ?log.rangeGField,
+      log.fileField,
+      ?log.periodField,
+      ?log.initializedField,
+      ?log.initializedAtField,
+    ],
+    for (final s in slots.values) ...s.redcapValues.keys,
+  };
 
   static final _numberSlot = RegExp(r'\{n(?::(\d+))?\}');
 
@@ -306,6 +332,7 @@ class StudyConfig {
       fields: strings(redcapMap['fields']),
       consentField: req(redcapMap, 'consent_field', 'redcap'),
       consentDateField: redcapMap['consent_date_field']?.toString(),
+      dictionary: redcapMap['dictionary']?.toString(),
     );
 
     final enrolmentMap = doc['enrolment'];

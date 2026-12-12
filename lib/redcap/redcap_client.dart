@@ -116,6 +116,50 @@ class RedcapClient {
     return [for (final f in fields) byName[f]!];
   }
 
+  /// The whole data dictionary, as REDCap's export gives it.
+  Future<List<Map>> dictionaryRows() async {
+    final data = await _post({'content': 'metadata'});
+    if (data is! List) throw const RedcapError('REDCap did not return the data dictionary.');
+    return [
+      for (final m in data)
+        if (m is Map) m,
+    ];
+  }
+
+  /// Project settings: `is_longitudinal`, `in_production`, …
+  Future<Map> projectInfo() async {
+    final data = await _post({'content': 'project'});
+    if (data is! Map) throw const RedcapError('REDCap did not return the project information.');
+    return data;
+  }
+
+  /// Which forms each event has: event → forms. Empty for a project that is
+  /// not longitudinal.
+  Future<Map<String, Set<String>>> formsByEvent() async {
+    final data = await _post({'content': 'formEventMapping'});
+    final out = <String, Set<String>>{};
+    if (data is List) {
+      for (final m in data) {
+        if (m is Map) out.putIfAbsent(m['unique_event_name'].toString(), () => {}).add(m['form'].toString());
+      }
+    }
+    return out;
+  }
+
+  /// Repeating forms: event (empty in a classic project) → forms.
+  Future<Map<String, Set<String>>> repeatingForms() async {
+    final data = await _post({'content': 'repeatingFormsEvents'});
+    final out = <String, Set<String>>{};
+    if (data is List) {
+      for (final m in data) {
+        if (m is Map) {
+          out.putIfAbsent(m['event_name']?.toString() ?? '', () => {}).add(m['form_name']?.toString() ?? '');
+        }
+      }
+    }
+    return out;
+  }
+
   /// The record IDs REDCap has.
   Future<Set<String>> recordIds({String recordIdField = 'record_id'}) async {
     final data = await _post({'content': 'record', 'type': 'flat', 'fields[0]': recordIdField});

@@ -6,7 +6,7 @@ import 'study_config.dart';
 
 /// A file found in a visit folder.
 class FoundFile {
-  /// Path relative to the participant's folder (`D0\R4H_8_D0_ax3_wd.cwa`).
+  /// Path relative to the participant's folder (`D0\R4H008_D0_ax3_wd.cwa`).
   final String relativePath;
   final int size;
 

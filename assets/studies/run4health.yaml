@@ -5,8 +5,9 @@
 # and of the "RUN4HEALTH (base)" protocol of lab_protocol_timer.
 #
 # Placeholders in the patterns:
+#   {participant}  the participant's folder name (R4H001)
 #   {prefix}  study prefix (R4H)
-#   {id}      the participant's REDCap record_id (8)
+#   {id}      the participant ID (R4H001)
 #   {visit}   visit code in file names (D0, D8, FL)
 #   {slot}    slot ID (ax6_ankle_l)
 #   *         any text
@@ -26,8 +27,12 @@ sessions_root: '%USERPROFILE%\Desktop\RUN4HEALTH\data'
 # Server copy. Checked only if the path answers.
 server_root: '\\fisiolab1.ugr.es\run4health\data'
 
-# Each participant's folder: <sessions_root>\R4H_8
-participant_folder: '{prefix}_{id}'
+# The participant ID: the same text in REDCap (record_id), the folder and the
+# file names. {n:3} is the number with zeros up to 3 digits: R4H001.
+participant_id: '{prefix}{n:3}'
+
+# Each participant's folder and the start of their files: <sessions_root>\R4H001
+participant_label: '{id}'
 
 redcap:
   url: 'https://minerva.ugr.es/api/'
@@ -35,6 +40,16 @@ redcap:
   fields: [record_id, ci, fecha_ci, ci_video]
   consent_field: ci
   consent_date_field: fecha_ci
+
+# "New participant": study_hub proposes the next free ID (it can be changed),
+# checks that REDCap does not have it and fills in these fields. Labels, types and choices come from the REDCap data
+# dictionary, so the form follows REDCap. Consent is signed on paper; only
+# what it authorises is recorded. No identifying data.
+enrolment:
+  event: da_0__visita_inici_arm_1
+  fields: [ci, fecha_ci, ci_video, ci_api, ci_future_use]
+  # A participant is only created with these set to 1.
+  required_yes: [ci]
 
 # What LPT leaves in the folder of every laboratory session.
 lpt_files:
@@ -59,35 +74,35 @@ slots:
   matrix_wnd:
     device: Matrix
     site: non-dominant wrist
-    files: ['{prefix}_{id}_{visit}_{slot}.bin']
+    files: ['{participant}_{visit}_{slot}.bin']
   ax3_wnd:
     device: AX3
     site: non-dominant wrist
-    files: ['{prefix}_{id}_{visit}_{slot}.cwa']
+    files: ['{participant}_{visit}_{slot}.cwa']
   ax3_wd:
     device: AX3
     site: dominant wrist
-    files: ['{prefix}_{id}_{visit}_{slot}.cwa']
+    files: ['{participant}_{visit}_{slot}.cwa']
   sens_thigh:
     device: SENS
     site: thigh
-    files: ['{prefix}_{id}_{visit}_{slot}.csv']
+    files: ['{participant}_{visit}_{slot}.csv']
   ax6_shoe_l:
     device: AX6
     site: left shoe
-    files: ['{prefix}_{id}_{visit}_{slot}.cwa']
+    files: ['{participant}_{visit}_{slot}.cwa']
   ax6_shoe_r:
     device: AX6
     site: right shoe
-    files: ['{prefix}_{id}_{visit}_{slot}.cwa']
+    files: ['{participant}_{visit}_{slot}.cwa']
   ax6_ankle_l:
     device: AX6
     site: left ankle
-    files: ['{prefix}_{id}_{visit}_{slot}.cwa']
+    files: ['{participant}_{visit}_{slot}.cwa']
   ax6_ankle_r:
     device: AX6
     site: right ankle
-    files: ['{prefix}_{id}_{visit}_{slot}.cwa']
+    files: ['{participant}_{visit}_{slot}.cwa']
   polar_h10:
     device: Polar H10
     site: chest
@@ -116,7 +131,7 @@ visits:
             ax6_ankle_l, ax6_ankle_r, polar_h10, verity_arm, cam_room]
 
   # Free-living units are handed out on Day 0 and downloaded on Day 8. Their
-  # files go to a sibling folder FL (R4H_8\FL\R4H_8_FL_ax6_ankle_l.cwa), never
+  # files go to a sibling folder FL (R4H001\FL\R4H001_FL_ax6_ankle_l.cwa), never
   # inside D8: SAVES loads every sensor file of the session folder and its
   # subfolders.
   - code: FL

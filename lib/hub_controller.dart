@@ -5,6 +5,7 @@ import 'package:flutter/services.dart' show rootBundle;
 import 'package:path/path.dart' as p;
 
 import 'redcap/redcap_client.dart';
+import 'redcap/redcap_field.dart';
 import 'settings/settings_store.dart';
 import 'study/file_check.dart';
 import 'study/phase.dart';
@@ -110,6 +111,54 @@ class HubController extends ChangeNotifier {
 
   String participantFolder(String recordId) => p.join(checkedRoot ?? '', config!.participantFolderName(recordId));
 
+  bool get canEnrol => config?.enrolment != null && settings.redcapToken.trim().isNotEmpty;
+
+  RedcapClient _client() => RedcapClient(url: redcapUrl, token: settings.redcapToken.trim());
+
+  /// The fields "New participant" asks, as the REDCap dictionary has them.
+  Future<List<RedcapField>> enrolmentFields() async {
+    final client = _client();
+    try {
+      return await client.fieldMetadata(config!.enrolment!.fields);
+    } finally {
+      client.close();
+    }
+  }
+
+  /// The ID "New participant" proposes: the one after the highest that
+  /// REDCap or a folder has.
+  Future<String> proposeId() async {
+    final cfg = config!;
+    final client = _client();
+    try {
+      final ids = await client.recordIds();
+      return cfg.nextId([...ids, for (final p in participants) p.recordId]);
+    } finally {
+      client.close();
+    }
+  }
+
+  /// Creates the participant [id] in REDCap and makes their folder on this
+  /// computer.
+  Future<void> createParticipant(String id, Map<String, String> values) async {
+    final cfg = config!;
+    final client = _client();
+    try {
+      await client.createParticipant(id, values, event: cfg.enrolment!.event);
+    } finally {
+      client.close();
+    }
+    final root = sessionsRoot;
+    if (root.isNotEmpty) {
+      try {
+        await Directory(p.join(root, cfg.participantFolderName(id))).create(recursive: true);
+      } on FileSystemException {
+        // The record exists; the folder is made again by LPT or by hand.
+      }
+    }
+    await refresh();
+  }
+
   Future<void> refresh() async {
     final cfg = config;
     if (cfg == null || loading) return;
@@ -122,7 +171,7 @@ class HubController extends ChangeNotifier {
     if (settings.redcapToken.trim().isEmpty) {
       redcapError = 'No REDCap token on this computer: participants come from the folders.';
     } else {
-      final client = RedcapClient(url: redcapUrl, token: settings.redcapToken.trim());
+      final client = _client();
       try {
         redcapProject ??= await client.projectTitle();
         records = await client.participants(cfg.redcap.fields);
@@ -140,13 +189,10 @@ class HubController extends ChangeNotifier {
       final dir = Directory(rootPath);
       try {
         if (await dir.exists()) {
-          final prefix = cfg.participantFolderName('').toLowerCase();
           await for (final e in dir.list(followLinks: false)) {
             if (e is! Directory) continue;
-            final name = p.basename(e.path);
-            if (name.toLowerCase().startsWith(prefix) && name.length > prefix.length) {
-              folderIds.add(name.substring(prefix.length));
-            }
+            final id = cfg.idFromFolder(p.basename(e.path));
+            if (id != null) folderIds.add(id);
           }
         }
       } on FileSystemException {
@@ -154,11 +200,11 @@ class HubController extends ChangeNotifier {
       }
     }
 
-    // One participant per number: a record typed as `R4H_8` joins `8`.
+    // One participant per number: records typed as `8` or `R4H_8` join R4H008.
     final byId = <String, ParticipantRecord>{};
     final seen = <String, List<String>>{};
     for (final r in records ?? const <ParticipantRecord>[]) {
-      final id = cfg.normalizeId(r.recordId);
+      final id = cfg.canonicalId(r.recordId);
       (seen[id] ??= []).add(r.recordId);
       final before = byId[id];
       byId[id] = before == null

@@ -7,6 +7,7 @@ import '../launch/launcher.dart';
 import '../main.dart' show appVersion;
 import '../study/file_check.dart';
 import '../study/phase.dart';
+import 'new_participant_dialog.dart';
 import 'settings_dialog.dart';
 
 class HomePage extends StatefulWidget {
@@ -35,6 +36,13 @@ class _HomePageState extends State<HomePage> {
     } on ProcessException catch (e) {
       _snack('Could not open ${target.name}: ${e.message}');
     }
+  }
+
+  Future<void> _newParticipant() async {
+    final id = await showNewParticipantDialog(context, c);
+    if (id == null || !mounted) return;
+    setState(() => _selected = id);
+    _snack('$id created in REDCap.');
   }
 
   Future<void> _openFolder(String path) async {
@@ -83,7 +91,27 @@ class _HomePageState extends State<HomePage> {
                     : Row(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          SizedBox(width: 320, child: _participantList(context)),
+                          SizedBox(
+                            width: 320,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                if (cfg.enrolment != null)
+                                  Padding(
+                                    padding: const EdgeInsets.all(12),
+                                    child: Tooltip(
+                                      message: c.canEnrol ? '' : 'Needs the REDCap token (Settings)',
+                                      child: FilledButton.icon(
+                                        onPressed: c.canEnrol && !c.loading ? _newParticipant : null,
+                                        icon: const Icon(Icons.person_add_alt_1),
+                                        label: const Text('New participant'),
+                                      ),
+                                    ),
+                                  ),
+                                Expanded(child: _participantList(context)),
+                              ],
+                            ),
+                          ),
                           const VerticalDivider(width: 1),
                           Expanded(child: _detail(context)),
                         ],

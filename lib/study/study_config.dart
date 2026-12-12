@@ -68,6 +68,18 @@ class VisitConfig {
   bool get isLab => kind == VisitKind.lab;
 }
 
+/// What "New participant" fills in REDCap.
+class EnrolmentConfig {
+  /// Event the fields belong to (longitudinal projects).
+  final String? event;
+  final List<String> fields;
+
+  /// Fields that must be `1` (yes) to create the participant.
+  final List<String> requiredYes;
+
+  const EnrolmentConfig({this.event, this.fields = const [], this.requiredYes = const []});
+}
+
 class RedcapFieldsConfig {
   final String url;
   final List<String> fields;
@@ -92,8 +104,19 @@ class StudyConfig {
   final List<String> tools;
   final String sessionsRoot;
   final String? serverRoot;
-  final String participantFolder;
+
+  /// Format of the participant ID, which is also the REDCap record_id:
+  /// `{prefix}{n:3}` gives R4H001. `{n}` is the participant's number,
+  /// `{n:3}` the number with zeros up to 3 digits.
+  final String participantId;
+
+  /// Name of the participant's folder and start of their file names
+  /// (`{participant}` in the patterns); usually just `{id}`.
+  final String participantLabel;
   final RedcapFieldsConfig redcap;
+
+  /// Null: the study does not enrol from study_hub.
+  final EnrolmentConfig? enrolment;
   final List<String> lptFiles;
 
   /// Patterns of files that may be in a folder without being an error.
@@ -106,8 +129,10 @@ class StudyConfig {
     required this.idPrefix,
     this.tools = const [],
     required this.sessionsRoot,
-    required this.participantFolder,
+    this.participantId = '{n}',
+    required this.participantLabel,
     required this.redcap,
+    this.enrolment,
     required this.lptFiles,
     this.ignoreFiles = const [],
     required this.slots,
@@ -122,23 +147,66 @@ class StudyConfig {
       if (v.isLab) v,
   ];
 
-  /// The participant's number from a REDCap record ID: `8` from `8`, and
-  /// also from `R4H_8` (typed that way by mistake in some apps).
-  String normalizeId(String recordId) {
-    final id = recordId.trim();
-    final prefix = '${idPrefix}_'.toLowerCase();
-    return id.toLowerCase().startsWith(prefix) ? id.substring(prefix.length) : id;
+  static final _numberSlot = RegExp(r'\{n(?::(\d+))?\}');
+
+  /// The ID of participant number [n] (`R4H001`).
+  String formatId(int n) => participantId
+      .replaceAll('{prefix}', idPrefix)
+      .replaceAllMapped(_numberSlot, (m) => n.toString().padLeft(int.tryParse(m[1] ?? '') ?? 0, '0'));
+
+  /// The participant's number in [id], or null if [id] is not in the
+  /// study's format. Also reads a bare number or `<prefix>_<number>`, as
+  /// they were typed before the format existed.
+  int? numberOf(String id) {
+    final text = id.trim();
+    final parts = participantId.replaceAll('{prefix}', idPrefix).split(_numberSlot);
+    final pattern = RegExp('^${parts.map(RegExp.escape).join(r'(\d+)')}\$', caseSensitive: false);
+    final m =
+        pattern.firstMatch(text) ??
+        RegExp('^(?:${RegExp.escape(idPrefix)}_?)?(\\d+)\$', caseSensitive: false).firstMatch(text);
+    return m == null ? null : int.tryParse(m[1]!);
   }
 
-  /// Name of a participant's folder (`R4H_8`).
+  /// The ID as the study writes it: `8`, `R4H_8` and `R4H008` are all
+  /// R4H008. An ID that has no number stays as it is.
+  String canonicalId(String recordId) {
+    final n = numberOf(recordId);
+    return n == null ? recordId.trim() : formatId(n);
+  }
+
+  /// The ID that follows the highest number in [existing].
+  String nextId(Iterable<String> existing) {
+    var max = 0;
+    for (final id in existing) {
+      final n = numberOf(id);
+      if (n != null && n > max) max = n;
+    }
+    return formatId(max + 1);
+  }
+
+  /// Name of a participant's folder, also the start of their files.
   String participantFolderName(String recordId) =>
-      participantFolder.replaceAll('{prefix}', idPrefix).replaceAll('{id}', recordId);
+      participantLabel.replaceAll('{prefix}', idPrefix).replaceAll('{id}', recordId);
+
+  /// The participant ID in a folder name, or null if the folder is not a
+  /// participant's.
+  String? idFromFolder(String folderName) {
+    final parts = participantLabel.replaceAll('{prefix}', idPrefix).split('{id}');
+    if (parts.length != 2) return null;
+    final m = RegExp(
+      '^${RegExp.escape(parts[0])}(.+)${RegExp.escape(parts[1])}\$',
+      caseSensitive: false,
+    ).firstMatch(folderName);
+    if (m == null || numberOf(m[1]!) == null) return null;
+    return canonicalId(m[1]!);
+  }
 
   /// The file name patterns of [slot] for one participant and visit, with
   /// every placeholder but `*` filled in.
   List<String> patternsFor(SlotConfig slot, String recordId, VisitConfig visit) => [
     for (final p in slot.files)
       p
+          .replaceAll('{participant}', participantFolderName(recordId))
           .replaceAll('{prefix}', idPrefix)
           .replaceAll('{id}', recordId)
           .replaceAll('{visit}', visit.code)
@@ -172,6 +240,21 @@ class StudyConfig {
       consentField: req(redcapMap, 'consent_field', 'redcap'),
       consentDateField: redcapMap['consent_date_field']?.toString(),
     );
+
+    final enrolmentMap = doc['enrolment'];
+    EnrolmentConfig? enrolment;
+    if (enrolmentMap is YamlMap) {
+      enrolment = EnrolmentConfig(
+        event: enrolmentMap['event']?.toString(),
+        fields: strings(enrolmentMap['fields']),
+        requiredYes: strings(enrolmentMap['required_yes']),
+      );
+      for (final f in enrolment.requiredYes) {
+        if (!enrolment.fields.contains(f)) {
+          throw StudyConfigError('"$f" is in enrolment.required_yes but not in enrolment.fields.');
+        }
+      }
+    }
 
     final slotsMap = doc['slots'];
     if (slotsMap is! YamlMap || slotsMap.isEmpty) {
@@ -237,8 +320,10 @@ class StudyConfig {
       tools: strings(doc['tools']),
       sessionsRoot: req(doc, 'sessions_root', 'the configuration'),
       serverRoot: doc['server_root']?.toString(),
-      participantFolder: doc['participant_folder']?.toString() ?? '{prefix}_{id}',
+      participantId: doc['participant_id']?.toString() ?? '{n}',
+      participantLabel: (doc['participant_label'] ?? doc['participant_folder'])?.toString() ?? '{id}',
       redcap: redcap,
+      enrolment: enrolment,
       lptFiles: strings(doc['lpt_files']),
       ignoreFiles: strings(doc['ignore_files']),
       slots: slots,

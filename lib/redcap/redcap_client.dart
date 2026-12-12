@@ -3,6 +3,8 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import 'redcap_field.dart';
+
 /// Why REDCap could not be read, in words for the technician.
 class RedcapError implements Exception {
   final String message;
@@ -26,8 +28,8 @@ class ParticipantRecord {
   String field(String name) => fields[name] ?? '';
 }
 
-/// Reads from the REDCap API. study_hub only reads: no call here writes to
-/// REDCap.
+/// Talks to the REDCap API. The only call that writes is
+/// [createParticipant], which adds a new record and never changes one.
 class RedcapClient {
   final String url;
   final String token;
@@ -93,6 +95,65 @@ class RedcapClient {
     });
     if (data is! List) throw const RedcapError('REDCap did not return a list of records.');
     return mergeRecords(data, recordIdField: recordIdField);
+  }
+
+  /// The data dictionary entries of [fields], in the order asked. A field
+  /// REDCap does not have is an error: the study configuration is wrong.
+  Future<List<RedcapField>> fieldMetadata(List<String> fields) async {
+    final data = await _post({'content': 'metadata', for (var i = 0; i < fields.length; i++) 'fields[$i]': fields[i]});
+    if (data is! List) throw const RedcapError('REDCap did not return the data dictionary.');
+    final byName = {
+      for (final m in data)
+        if (m is Map) m['field_name'].toString(): RedcapField.fromMetadata(m),
+    };
+    final missing = [
+      for (final f in fields)
+        if (!byName.containsKey(f)) f,
+    ];
+    if (missing.isNotEmpty) {
+      throw RedcapError('REDCap has no field ${missing.join(', ')}: check the study configuration.');
+    }
+    return [for (final f in fields) byName[f]!];
+  }
+
+  /// The record IDs REDCap has.
+  Future<Set<String>> recordIds({String recordIdField = 'record_id'}) async {
+    final data = await _post({'content': 'record', 'type': 'flat', 'fields[0]': recordIdField});
+    if (data is! List) throw const RedcapError('REDCap did not return a list of records.');
+    return {
+      for (final row in data)
+        if (row is Map && (row[recordIdField]?.toString() ?? '').isNotEmpty) row[recordIdField].toString(),
+    };
+  }
+
+  /// Creates the participant [id] with [values] in [event] (null in a
+  /// project without events). Refuses an ID REDCap already has, so an
+  /// existing participant is never changed.
+  Future<void> createParticipant(
+    String id,
+    Map<String, String> values, {
+    String? event,
+    String recordIdField = 'record_id',
+  }) async {
+    final existing = await recordIds(recordIdField: recordIdField);
+    if (existing.any((e) => e.toLowerCase() == id.toLowerCase())) {
+      throw RedcapError('REDCap already has a participant $id.');
+    }
+    final row = <String, String>{
+      recordIdField: id,
+      if (event != null && event.isNotEmpty) 'redcap_event_name': event,
+      ...values,
+    };
+    final data = await _post({
+      'content': 'record',
+      'action': 'import',
+      'type': 'flat',
+      'overwriteBehavior': 'normal',
+      'returnContent': 'ids',
+      'data': jsonEncode([row]),
+    });
+    final saved = data is List ? data.map((e) => e.toString()).toList() : const <String>[];
+    if (!saved.contains(id)) throw RedcapError('REDCap did not confirm the new participant $id: $data');
   }
 }
 

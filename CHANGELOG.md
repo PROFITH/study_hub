@@ -2,9 +2,11 @@
 
 ## 0.1.0 (unreleased)
 
-First version, read only.
+First version.
 
-- Participants from REDCap (only `record_id` and the consent fields) and from the session folders. A record typed as `R4H_8` joins `8`, and repeated records are flagged.
+- One participant ID everywhere: `R4H001` is the REDCap `record_id`, the folder and the start of the file names (`participant_id`, `participant_label`). IDs typed as `8` or `R4H_8` are read as `R4H008`, and repeated records are flagged.
+- "New participant": the next free ID (editable), the enrolment fields with labels and choices from the REDCap dictionary, an ID REDCap already has is refused; creates the record and the folder. The only write to REDCap.
+- Participants from REDCap (only `record_id` and the consent fields) and from the session folders.
 - Each participant's phase, deduced from REDCap and the folders: no consent, prepare visit, free living, files missing, complete.
 - File check per visit from the study configuration: each sensor slot (found, empty, missing, not expected without permission), LPT's session files and unexpected files (downloads not renamed). Also looks at a second session of a visit (`D0_<date>`) and at the server copy.
 - Buttons that open Lab Protocol Timer and SAVES Studio (only those the study uses) and the folders.

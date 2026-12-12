@@ -26,7 +26,7 @@ void main() {
   }
 
   void fullLabVisit(String id, String visit, {String folder = ''}) {
-    final dir = 'R4H_$id/${folder.isEmpty ? visit : folder}';
+    final dir = '$id/${folder.isEmpty ? visit : folder}';
     for (final f in config.lptFiles) {
       put('$dir/$f');
     }
@@ -40,7 +40,7 @@ void main() {
       'ax6_ankle_l.cwa',
       'ax6_ankle_r.cwa',
     ]) {
-      put('$dir/R4H_${id}_${visit}_$s');
+      put('$dir/${id}_${visit}_$s');
     }
     put('$dir/polar_hr_polar_h10_20261021-0905.csv');
     put('$dir/polar_ppg_verity_arm_20261021-0905.csv');
@@ -50,13 +50,13 @@ void main() {
   VisitCheck visit(List<VisitCheck> checks, String code) => checks.firstWhere((c) => c.visit.code == code);
 
   test('globs match without case and only whole names', () {
-    expect(globToRegExp('R4H_8_D0_*.cwa').hasMatch('r4h_8_d0_ax3_wd.CWA'), isTrue);
-    expect(globToRegExp('R4H_8_D0_ax3_wd.cwa').hasMatch('R4H_8_D0_ax3_wd.cwa.bak'), isFalse);
+    expect(globToRegExp('R4H008_D0_*.cwa').hasMatch('r4h008_d0_ax3_wd.CWA'), isTrue);
+    expect(globToRegExp('R4H008_D0_ax3_wd.cwa').hasMatch('R4H008_D0_ax3_wd.cwa.bak'), isFalse);
     expect(globToRegExp('a.b').hasMatch('axb'), isFalse);
   });
 
   test('a participant without folder: every visit without folder, Day 0 next', () async {
-    final checks = await FolderChecker(config).checkParticipant(root.path, '8');
+    final checks = await FolderChecker(config).checkParticipant(root.path, 'R4H008');
     expect(checks.every((c) => !c.folderExists), isTrue);
     expect(deducePhase(config, consented: true, checks: checks).kind, PhaseKind.labVisitPending);
     expect(deducePhase(config, consented: true, checks: checks).visit!.code, 'D0');
@@ -64,8 +64,8 @@ void main() {
   });
 
   test('a complete Day 0 puts the participant in free living', () async {
-    fullLabVisit('8', 'D0');
-    final checks = await FolderChecker(config).checkParticipant(root.path, '8', consent: {'ci_video': '1'});
+    fullLabVisit('R4H008', 'D0');
+    final checks = await FolderChecker(config).checkParticipant(root.path, 'R4H008', consent: {'ci_video': '1'});
     final d0 = visit(checks, 'D0');
     expect(
       d0.complete,
@@ -77,12 +77,15 @@ void main() {
   });
 
   test('missing, empty and unrenamed files are reported', () async {
-    fullLabVisit('8', 'D0');
-    File(p.join(root.path, 'R4H_8', 'D0', 'R4H_8_D0_ax3_wd.cwa')).deleteSync();
-    File(p.join(root.path, 'R4H_8', 'D0', 'R4H_8_D0_ax6_shoe_l.cwa')).writeAsBytesSync([]);
-    put('R4H_8/D0/6012345_0000000001.cwa');
-    put('R4H_8/D0/dispositivos.csv');
-    final d0 = visit(await FolderChecker(config).checkParticipant(root.path, '8', consent: {'ci_video': '1'}), 'D0');
+    fullLabVisit('R4H008', 'D0');
+    File(p.join(root.path, 'R4H008', 'D0', 'R4H008_D0_ax3_wd.cwa')).deleteSync();
+    File(p.join(root.path, 'R4H008', 'D0', 'R4H008_D0_ax6_shoe_l.cwa')).writeAsBytesSync([]);
+    put('R4H008/D0/6012345_0000000001.cwa');
+    put('R4H008/D0/dispositivos.csv');
+    final d0 = visit(
+      await FolderChecker(config).checkParticipant(root.path, 'R4H008', consent: {'ci_video': '1'}),
+      'D0',
+    );
     SlotStatus st(String id) => d0.slots.firstWhere((s) => s.slot.id == id).status;
     expect(st('ax3_wd'), SlotStatus.missing);
     expect(st('ax6_shoe_l'), SlotStatus.empty);
@@ -92,37 +95,43 @@ void main() {
   });
 
   test('the video is not expected without permission', () async {
-    fullLabVisit('8', 'D0');
-    File(p.join(root.path, 'R4H_8', 'D0', 'video_cam_room_20261021-0905.mp4')).deleteSync();
-    final d0 = visit(await FolderChecker(config).checkParticipant(root.path, '8', consent: {'ci_video': '0'}), 'D0');
+    fullLabVisit('R4H008', 'D0');
+    File(p.join(root.path, 'R4H008', 'D0', 'video_cam_room_20261021-0905.mp4')).deleteSync();
+    final d0 = visit(
+      await FolderChecker(config).checkParticipant(root.path, 'R4H008', consent: {'ci_video': '0'}),
+      'D0',
+    );
     expect(d0.slots.firstWhere((s) => s.slot.id == 'cam_room').status, SlotStatus.notExpected);
     expect(d0.complete, isTrue);
   });
 
   test('a second session of the same visit counts with the first', () async {
-    fullLabVisit('8', 'D0');
-    File(p.join(root.path, 'R4H_8', 'D0', 'polar_hr_polar_h10_20261021-0905.csv')).deleteSync();
-    put('R4H_8/D0_20261021-1030/polar_hr_polar_h10_20261021-1030.csv');
-    final d0 = visit(await FolderChecker(config).checkParticipant(root.path, '8', consent: {'ci_video': '1'}), 'D0');
+    fullLabVisit('R4H008', 'D0');
+    File(p.join(root.path, 'R4H008', 'D0', 'polar_hr_polar_h10_20261021-0905.csv')).deleteSync();
+    put('R4H008/D0_20261021-1030/polar_hr_polar_h10_20261021-1030.csv');
+    final d0 = visit(
+      await FolderChecker(config).checkParticipant(root.path, 'R4H008', consent: {'ci_video': '1'}),
+      'D0',
+    );
     expect(d0.folders, ['D0', 'D0_20261021-1030']);
     expect(d0.slots.firstWhere((s) => s.slot.id == 'polar_h10').status, SlotStatus.ok);
   });
 
   test('free-living files go to their own folder, FL', () async {
-    fullLabVisit('8', 'D0');
-    fullLabVisit('8', 'D8');
+    fullLabVisit('R4H008', 'D0');
+    fullLabVisit('R4H008', 'D8');
     for (final s in ['matrix_wnd.bin', 'sens_thigh.csv', 'ax6_ankle_l.cwa', 'ax6_ankle_r.cwa']) {
-      put('R4H_8/FL/R4H_8_FL_$s');
+      put('R4H008/FL/R4H008_FL_$s');
     }
-    final checks = await FolderChecker(config).checkParticipant(root.path, '8', consent: {'ci_video': '1'});
+    final checks = await FolderChecker(config).checkParticipant(root.path, 'R4H008', consent: {'ci_video': '1'});
     for (final c in checks) {
       expect(c.complete, isTrue, reason: c.visit.code);
       expect(c.unexpected, isEmpty, reason: c.visit.code);
     }
     expect(deducePhase(config, consented: true, checks: checks).kind, PhaseKind.complete);
 
-    File(p.join(root.path, 'R4H_8', 'FL', 'R4H_8_FL_ax6_ankle_r.cwa')).deleteSync();
-    final again = await FolderChecker(config).checkParticipant(root.path, '8', consent: {'ci_video': '1'});
+    File(p.join(root.path, 'R4H008', 'FL', 'R4H008_FL_ax6_ankle_r.cwa')).deleteSync();
+    final again = await FolderChecker(config).checkParticipant(root.path, 'R4H008', consent: {'ci_video': '1'});
     expect(visit(again, 'FL').missingCount, 1);
     expect(deducePhase(config, consented: true, checks: again).kind, PhaseKind.filesMissing);
   });
@@ -143,6 +152,7 @@ void main() {
     final only = StudyConfig.parse('''
 study: VIDA
 id_prefix: FLO
+participant_label: '{prefix}_{id}'
 sessions_root: C:\\x
 redcap: {url: 'https://r/api/', consent_field: ci}
 slots:

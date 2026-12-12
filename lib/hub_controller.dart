@@ -23,7 +23,8 @@ class ParticipantState {
   final List<VisitCheck> checks;
   final Phase phase;
 
-  /// Laboratory visits with a saved plan: visit code → when it was prepared.
+  /// Visits and free-living periods with a saved plan: code → when it was
+  /// prepared.
   final Map<String, DateTime> prepared;
 
   const ParticipantState({
@@ -343,7 +344,7 @@ class HubController extends ChangeNotifier {
       final consented = rec == null ? true : rec.field(cfg.redcap.consentField) == '1';
       final prepared = <String, DateTime>{};
       if (rootPath != null && rootReachable) {
-        for (final v in cfg.labVisits) {
+        for (final v in cfg.visits) {
           final at = await VisitPlan.preparedAtOf(
             VisitPlan.pathFor(p.join(rootPath, cfg.participantFolderName(id)), v.code),
           );

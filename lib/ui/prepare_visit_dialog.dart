@@ -167,11 +167,11 @@ class _PrepareVisitDialogState extends State<_PrepareVisitDialog> {
                   if (video != null) 'Video: ${video == '1' ? 'allowed' : 'NOT allowed'}',
                 ].join('\n'),
               ),
-              section('Laboratory', 'Worn during the visit.', lab),
+              if (lab.isNotEmpty) section('Laboratory', 'Worn during the visit.', lab),
               if (freeLiving.isNotEmpty)
                 section(
                   'Free living',
-                  'Other units, handed out at the end of the visit and downloaded at the next one.',
+                  'Units handed out at the end of the laboratory visit and downloaded at the next one.',
                   freeLiving,
                 ),
               const SizedBox(height: 12),

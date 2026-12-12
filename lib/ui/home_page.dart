@@ -313,7 +313,9 @@ class _HomePageState extends State<HomePage> {
   Widget _visitCard(BuildContext context, ParticipantState ps, VisitCheck v) {
     final theme = Theme.of(context);
     final preparedAt = ps.prepared[v.visit.code];
-    final canPrepare = v.visit.isLab && !v.lptSessionDone && c.root == CheckedRoot.local;
+    // A lab visit until LPT ran it; a free-living period until its files are back.
+    final canPrepare =
+        c.root == CheckedRoot.local && (v.visit.isLab ? !v.lptSessionDone : !(v.folderExists && v.complete));
     final subtitle = !v.folderExists
         ? 'No ${v.visit.folder} folder'
         : v.complete

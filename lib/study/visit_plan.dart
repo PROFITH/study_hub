@@ -81,8 +81,9 @@ class VisitPlan {
     this.preparedOn = '',
   });
 
-  /// The plan of [visit] for [participant]: its laboratory slots and the
-  /// units of the free-living period that starts there. Slots that need a
+  /// The plan of [visit] for [participant]: the slots of that visit, or
+  /// the units of a free-living period (handed out at the laboratory visit
+  /// before it, whose REDCap event they are logged in). Slots that need a
   /// permission the participant did not give are left out.
   factory VisitPlan.build(
     StudyConfig config,
@@ -90,32 +91,16 @@ class VisitPlan {
     VisitConfig visit, {
     Map<String, String> consent = const {},
   }) {
-    PlannedSlot planned(String slotId, VisitConfig period) {
-      final s = config.slots[slotId]!;
-      return PlannedSlot(
-        slot: s.id,
-        device: s.device,
-        site: s.site,
-        period: period.isLab ? 'lab' : 'free_living',
-        fileVisit: period.code,
-        samplingHz: s.samplingHz,
-        rangeG: s.rangeG,
-        expectedFiles: config.patternsFor(s, participant, period),
-        writtenByLpt: s.writtenByLpt,
-      );
-    }
-
     bool allowed(String slotId) {
       final need = config.slots[slotId]!.requiresConsent;
       return need == null || consent[need] == '1';
     }
 
-    final freeLiving = config.freeLivingAfter(visit);
     return VisitPlan(
       study: config.study,
       participant: participant,
       visit: visit.code,
-      redcapEvent: visit.redcapEvent,
+      redcapEvent: visit.isLab ? visit.redcapEvent : config.handedOutAt(visit)?.redcapEvent,
       lptProtocol: visit.lptProtocol,
       consent: {
         for (final f in config.redcap.fields)
@@ -123,10 +108,18 @@ class VisitPlan {
       },
       slots: [
         for (final id in visit.slots)
-          if (allowed(id)) planned(id, visit),
-        if (freeLiving != null)
-          for (final id in freeLiving.slots)
-            if (allowed(id)) planned(id, freeLiving),
+          if (allowed(id))
+            PlannedSlot(
+              slot: id,
+              device: config.slots[id]!.device,
+              site: config.slots[id]!.site,
+              period: visit.isLab ? 'lab' : 'free_living',
+              fileVisit: visit.code,
+              samplingHz: config.slots[id]!.samplingHz,
+              rangeG: config.slots[id]!.rangeG,
+              expectedFiles: config.patternsFor(config.slots[id]!, participant, visit),
+              writtenByLpt: config.slots[id]!.writtenByLpt,
+            ),
       ],
     );
   }

@@ -182,13 +182,14 @@ class StudyConfig {
 
   bool uses(String tool) => tools.contains(tool);
 
-  /// The free-living period that starts at [visit] (its units are handed
-  /// out there), or null.
-  VisitConfig? freeLivingAfter(VisitConfig visit) {
-    final i = visits.indexOf(visit);
-    if (i < 0 || i + 1 >= visits.length) return null;
-    final next = visits[i + 1];
-    return next.isLab ? null : next;
+  /// The laboratory visit right before a free-living [period], where its
+  /// units are handed out; null if there is none.
+  VisitConfig? handedOutAt(VisitConfig period) {
+    final i = visits.indexOf(period);
+    for (var j = i - 1; j >= 0; j--) {
+      if (visits[j].isLab) return visits[j];
+    }
+    return null;
   }
 
   List<VisitConfig> get labVisits => [

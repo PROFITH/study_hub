@@ -116,12 +116,12 @@ visits:
             ax6_ankle_l, ax6_ankle_r, polar_h10, verity_arm, cam_room]
 
   # POR CONFIRMAR con Jairo: las unidades de vida libre se entregan el Día 0 y
-  # se descargan el Día 8. Aquí se supone que sus archivos van a la carpeta
-  # D8 con el código VL en el nombre (R4H_8_VL_ax6_ankle_l.cwa).
+  # se descargan el Día 8. Sus archivos van a una carpeta hermana VL
+  # (R4H_8\VL\R4H_8_VL_ax6_ankle_l.cwa), no dentro de D8: SAVES carga todo
+  # archivo de sensor de la carpeta de la sesión y de sus subcarpetas.
   - code: VL
     label: Vida libre
     kind: free_living
-    folder: D8
     slots: [matrix_wnd, sens_thigh, ax6_ankle_l, ax6_ankle_r]
 
   - code: D8

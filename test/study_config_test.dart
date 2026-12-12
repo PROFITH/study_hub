@@ -13,7 +13,9 @@ void main() {
     expect(c.visits.map((v) => v.code), ['D0', 'VL', 'D8']);
     expect(c.labVisits.map((v) => v.code), ['D0', 'D8']);
     expect(c.visits[0].slots, hasLength(11));
-    expect(c.visits[1].folder, 'D8');
+    expect(c.visits[1].folder, 'VL');
+    expect(c.normalizeId('8'), '8');
+    expect(c.normalizeId('r4h_8'), '8');
     expect(c.visits[0].redcapEvent, 'da_0__visita_inici_arm_1');
     expect(c.slots['cam_room']!.requiresConsent, 'ci_video');
     expect(c.slots['polar_h10']!.writtenByLpt, isTrue);

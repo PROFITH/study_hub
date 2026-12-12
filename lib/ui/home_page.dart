@@ -155,6 +155,12 @@ class _HomePageState extends State<HomePage> {
       final when = c.lastRefresh == null ? '' : ' · leído a las ${_hhmm(c.lastRefresh!)}';
       out.add(banner(Icons.cloud_done_outlined, 'REDCap: ${c.redcapProject}$when', Colors.green));
     }
+    if (c.duplicates.isNotEmpty) {
+      final list = [for (final e in c.duplicates.entries) e.value.join(' y ')].join('; ');
+      out.add(
+        banner(Icons.content_copy, 'Registros repetidos en REDCap para el mismo participante: $list.', Colors.red),
+      );
+    }
     final root = c.checkedRoot;
     if (root != null && c.config != null && !Directory(root).existsSync()) {
       out.add(banner(Icons.folder_off_outlined, 'No se encuentra la carpeta de sesiones: $root', Colors.orange));

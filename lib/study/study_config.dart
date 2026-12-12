@@ -122,6 +122,14 @@ class StudyConfig {
       if (v.isLab) v,
   ];
 
+  /// The participant's number from a REDCap record ID: `8` from `8`, and
+  /// also from `R4H_8` (typed that way by mistake in some apps).
+  String normalizeId(String recordId) {
+    final id = recordId.trim();
+    final prefix = '${idPrefix}_'.toLowerCase();
+    return id.toLowerCase().startsWith(prefix) ? id.substring(prefix.length) : id;
+  }
+
   /// Name of a participant's folder (`R4H_8`).
   String participantFolderName(String recordId) =>
       participantFolder.replaceAll('{prefix}', idPrefix).replaceAll('{id}', recordId);

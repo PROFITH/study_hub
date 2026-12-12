@@ -40,6 +40,10 @@ class HubController extends ChangeNotifier {
   List<ParticipantState> participants = const [];
   String? redcapError;
   String? redcapProject;
+
+  /// Participants with more than one record in REDCap (`8` and `R4H_8`):
+  /// number → the record IDs.
+  Map<String, List<String>> duplicates = const {};
   DateTime? lastRefresh;
   bool loading = false;
   CheckedRoot root = CheckedRoot.local;
@@ -151,7 +155,21 @@ class HubController extends ChangeNotifier {
       }
     }
 
-    final byId = {for (final r in records ?? const <ParticipantRecord>[]) r.recordId: r};
+    // One participant per number: a record typed as `R4H_8` joins `8`.
+    final byId = <String, ParticipantRecord>{};
+    final seen = <String, List<String>>{};
+    for (final r in records ?? const <ParticipantRecord>[]) {
+      final id = cfg.normalizeId(r.recordId);
+      (seen[id] ??= []).add(r.recordId);
+      final before = byId[id];
+      byId[id] = before == null
+          ? ParticipantRecord(id, r.fields)
+          : ParticipantRecord(id, {...r.fields, ...before.fields});
+    }
+    duplicates = {
+      for (final e in seen.entries)
+        if (e.value.length > 1) e.key: e.value,
+    };
     final ids = {...byId.keys, ...folderIds}.toList();
     final ordered = mergeRecords([
       for (final id in ids) {'record_id': id},

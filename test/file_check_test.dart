@@ -108,11 +108,11 @@ void main() {
     expect(d0.slots.firstWhere((s) => s.slot.id == 'polar_h10').status, SlotStatus.ok);
   });
 
-  test('free-living files share the Día 8 folder without being unexpected', () async {
+  test('free-living files go to their own folder, VL', () async {
     fullLabVisit('8', 'D0');
     fullLabVisit('8', 'D8');
     for (final s in ['matrix_wnd.bin', 'sens_thigh.csv', 'ax6_ankle_l.cwa', 'ax6_ankle_r.cwa']) {
-      put('R4H_8/D8/R4H_8_VL_$s');
+      put('R4H_8/VL/R4H_8_VL_$s');
     }
     final checks = await FolderChecker(config).checkParticipant(root.path, '8', consent: {'ci_video': '1'});
     for (final c in checks) {
@@ -121,7 +121,7 @@ void main() {
     }
     expect(deducePhase(config, consented: true, checks: checks).kind, PhaseKind.complete);
 
-    File(p.join(root.path, 'R4H_8', 'D8', 'R4H_8_VL_ax6_ankle_r.cwa')).deleteSync();
+    File(p.join(root.path, 'R4H_8', 'VL', 'R4H_8_VL_ax6_ankle_r.cwa')).deleteSync();
     final again = await FolderChecker(config).checkParticipant(root.path, '8', consent: {'ci_video': '1'});
     expect(visit(again, 'VL').missingCount, 1);
     expect(deducePhase(config, consented: true, checks: again).kind, PhaseKind.filesMissing);

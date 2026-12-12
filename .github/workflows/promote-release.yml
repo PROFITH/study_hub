@@ -10,7 +10,7 @@ on:
         description: 'Tag of the pre-release that was tried (e.g. v0.1.0)'
         required: true
       tried:
-        description: 'Who tried it, on which computer and what (e.g. «Jairo, PC del laboratorio: participantes, carpetas y botones»)'
+        description: 'Who tried it, on which computer and what (e.g. "Jairo, lab computer: participants, folders and buttons")'
         required: true
 
 permissions:

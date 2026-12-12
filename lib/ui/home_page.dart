@@ -27,19 +27,19 @@ class _HomePageState extends State<HomePage> {
   Future<void> _launch(LaunchTarget target, String configured) async {
     final exe = target.find(configured);
     if (exe == null) {
-      _snack('No encuentro ${target.name} en este ordenador. Indica dónde está en Ajustes.');
+      _snack('${target.name} was not found on this computer. Set where it is in Settings.');
       return;
     }
     try {
       await launchApp(exe);
     } on ProcessException catch (e) {
-      _snack('No se pudo abrir ${target.name}: ${e.message}');
+      _snack('Could not open ${target.name}: ${e.message}');
     }
   }
 
   Future<void> _openFolder(String path) async {
     if (!Directory(path).existsSync()) {
-      _snack('La carpeta no existe todavía: $path');
+      _snack('The folder does not exist yet: $path');
       return;
     }
     await openFolder(path);
@@ -60,12 +60,12 @@ class _HomePageState extends State<HomePage> {
                 child: Center(child: Text('v$appVersion', style: Theme.of(context).textTheme.bodySmall)),
               ),
               IconButton(
-                tooltip: 'Volver a leer REDCap y las carpetas',
+                tooltip: 'Read REDCap and the folders again',
                 onPressed: c.loading ? null : c.refresh,
                 icon: const Icon(Icons.refresh),
               ),
               IconButton(
-                tooltip: 'Ajustes de este ordenador',
+                tooltip: 'Settings of this computer',
                 onPressed: () => showSettingsDialog(context, c),
                 icon: const Icon(Icons.settings),
               ),
@@ -119,13 +119,13 @@ class _HomePageState extends State<HomePage> {
           OutlinedButton.icon(
             onPressed: c.checkedRoot == null ? null : () => _openFolder(c.checkedRoot!),
             icon: const Icon(Icons.folder_open),
-            label: const Text('Carpeta de sesiones'),
+            label: const Text('Sessions folder'),
           ),
           if (c.serverRoot != null)
             SegmentedButton<CheckedRoot>(
               segments: const [
-                ButtonSegment(value: CheckedRoot.local, label: Text('Este ordenador'), icon: Icon(Icons.computer)),
-                ButtonSegment(value: CheckedRoot.server, label: Text('Servidor'), icon: Icon(Icons.dns_outlined)),
+                ButtonSegment(value: CheckedRoot.local, label: Text('This computer'), icon: Icon(Icons.computer)),
+                ButtonSegment(value: CheckedRoot.server, label: Text('Server'), icon: Icon(Icons.dns_outlined)),
               ],
               selected: {c.root},
               onSelectionChanged: c.loading ? null : (s) => c.setRoot(s.first),
@@ -152,18 +152,16 @@ class _HomePageState extends State<HomePage> {
     if (c.configError != null) out.add(banner(Icons.error_outline, c.configError!, Colors.red));
     if (c.redcapError != null) out.add(banner(Icons.cloud_off, c.redcapError!, Colors.orange));
     if (c.redcapError == null && c.redcapProject != null) {
-      final when = c.lastRefresh == null ? '' : ' · leído a las ${_hhmm(c.lastRefresh!)}';
+      final when = c.lastRefresh == null ? '' : ' · read at ${_hhmm(c.lastRefresh!)}';
       out.add(banner(Icons.cloud_done_outlined, 'REDCap: ${c.redcapProject}$when', Colors.green));
     }
     if (c.duplicates.isNotEmpty) {
-      final list = [for (final e in c.duplicates.entries) e.value.join(' y ')].join('; ');
-      out.add(
-        banner(Icons.content_copy, 'Registros repetidos en REDCap para el mismo participante: $list.', Colors.red),
-      );
+      final list = [for (final e in c.duplicates.entries) e.value.join(' and ')].join('; ');
+      out.add(banner(Icons.content_copy, 'Repeated REDCap records for the same participant: $list.', Colors.red));
     }
     final root = c.checkedRoot;
     if (root != null && c.config != null && !Directory(root).existsSync()) {
-      out.add(banner(Icons.folder_off_outlined, 'No se encuentra la carpeta de sesiones: $root', Colors.orange));
+      out.add(banner(Icons.folder_off_outlined, 'The sessions folder was not found: $root', Colors.orange));
     }
     return out;
   }
@@ -175,7 +173,7 @@ class _HomePageState extends State<HomePage> {
         child: Padding(
           padding: const EdgeInsets.all(24),
           child: Text(
-            c.loading ? 'Leyendo…' : 'No hay participantes en REDCap ni carpetas de participante.',
+            c.loading ? 'Reading…' : 'No participants in REDCap and no participant folders.',
             textAlign: TextAlign.center,
           ),
         ),
@@ -190,12 +188,12 @@ class _HomePageState extends State<HomePage> {
         return ListTile(
           selected: ps.recordId == _selected,
           title: Text(name),
-          subtitle: Text(ps.phase.label + (ps.redcap == null ? ' · no está en REDCap' : '')),
+          subtitle: Text(ps.phase.label + (ps.redcap == null ? ' · not in REDCap' : '')),
           leading: _phaseIcon(ps.phase.kind),
           trailing: missing == 0 && ps.unexpectedCount == 0
               ? null
               : Tooltip(
-                  message: '$missing que faltan · ${ps.unexpectedCount} no esperados',
+                  message: '$missing missing · ${ps.unexpectedCount} unexpected',
                   child: Chip(label: Text('${missing + ps.unexpectedCount}'), visualDensity: VisualDensity.compact),
                 ),
           onTap: () => setState(() => _selected = ps.recordId),
@@ -207,7 +205,7 @@ class _HomePageState extends State<HomePage> {
   Widget _detail(BuildContext context) {
     final ps = c.participants.where((p) => p.recordId == _selected).firstOrNull;
     if (ps == null) {
-      return const Center(child: Text('Elige un participante para ver sus visitas y sus archivos.'));
+      return const Center(child: Text('Choose a participant to see their visits and files.'));
     }
     final cfg = c.config!;
     final rec = ps.redcap;
@@ -225,15 +223,15 @@ class _HomePageState extends State<HomePage> {
             OutlinedButton.icon(
               onPressed: () => _openFolder(folder),
               icon: const Icon(Icons.folder_open),
-              label: const Text('Abrir carpeta'),
+              label: const Text('Open folder'),
             ),
           ],
         ),
         const SizedBox(height: 4),
         Text(
           rec == null
-              ? 'No se ha leído de REDCap.'
-              : 'Consentimiento: ${rec.field(cfg.redcap.consentField) == '1' ? 'sí' : 'no'}'
+              ? 'Not read from REDCap.'
+              : 'Consent: ${rec.field(cfg.redcap.consentField) == '1' ? 'yes' : 'no'}'
                     '${consentDate.isEmpty ? '' : ' ($consentDate)'}',
         ),
         SelectableText(folder, style: Theme.of(context).textTheme.bodySmall),
@@ -246,10 +244,10 @@ class _HomePageState extends State<HomePage> {
   Widget _visitCard(BuildContext context, VisitCheck v) {
     final theme = Theme.of(context);
     final subtitle = !v.folderExists
-        ? 'Sin carpeta ${v.visit.folder}'
+        ? 'No ${v.visit.folder} folder'
         : v.complete
-        ? 'Completa · ${v.folders.join(', ')}'
-        : 'Faltan ${v.missingCount} · ${v.folders.join(', ')}';
+        ? 'Complete · ${v.folders.join(', ')}'
+        : '${v.missingCount} missing · ${v.folders.join(', ')}';
     return Card(
       child: ExpansionTile(
         initiallyExpanded: v.folderExists && !v.complete,
@@ -261,7 +259,7 @@ class _HomePageState extends State<HomePage> {
               : Icons.warning_amber_rounded,
           color: !v.folderExists ? theme.disabledColor : (v.complete ? Colors.green : Colors.orange),
         ),
-        title: Text(v.visit.label + (v.visit.lptProtocol == null ? '' : ' · protocolo ${v.visit.lptProtocol}')),
+        title: Text(v.visit.label + (v.visit.lptProtocol == null ? '' : ' · protocol ${v.visit.lptProtocol}')),
         subtitle: Text(subtitle),
         childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
         children: [
@@ -272,20 +270,20 @@ class _HomePageState extends State<HomePage> {
               title: Text('${s.slot.device} · ${s.slot.site} (${s.slot.id})'),
               subtitle: Text(switch (s.status) {
                 SlotStatus.ok => s.files.map((f) => '${f.relativePath} · ${_size(f.size)}').join('\n'),
-                SlotStatus.empty => 'Vacío: ${s.files.map((f) => f.relativePath).join(', ')}',
-                SlotStatus.missing => 'Falta: ${s.patterns.join(' o ')}',
-                SlotStatus.notExpected => 'No se espera (sin permiso en REDCap)',
+                SlotStatus.empty => 'Empty: ${s.files.map((f) => f.relativePath).join(', ')}',
+                SlotStatus.missing => 'Missing: ${s.patterns.join(' or ')}',
+                SlotStatus.notExpected => 'Not expected (no permission in REDCap)',
               }),
             ),
           if (v.lptFiles.isNotEmpty)
             ListTile(
               dense: true,
               leading: _slotIcon(v.lptFiles.values.every((x) => x) ? SlotStatus.ok : SlotStatus.missing),
-              title: const Text('Archivos de la sesión de LPT'),
+              title: const Text('LPT session files'),
               subtitle: Text(
                 v.lptFiles.values.every((x) => x)
-                    ? 'Todos'
-                    : 'Faltan: ${[for (final e in v.lptFiles.entries)
+                    ? 'All there'
+                    : 'Missing: ${[for (final e in v.lptFiles.entries)
                         if (!e.value) e.key].join(', ')}',
               ),
             ),
@@ -293,7 +291,7 @@ class _HomePageState extends State<HomePage> {
             ListTile(
               dense: true,
               leading: const Icon(Icons.help_outline, color: Colors.deepOrange),
-              title: const Text('Archivos no esperados (¿sin renombrar?)'),
+              title: const Text('Unexpected files (not renamed?)'),
               subtitle: Text(v.unexpected.map((f) => '${f.relativePath} · ${_size(f.size)}').join('\n')),
             ),
         ],

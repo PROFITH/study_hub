@@ -44,29 +44,29 @@ class RedcapClient {
   void close() => _http.close();
 
   Future<Object?> _post(Map<String, String> body) async {
-    if (token.isEmpty) throw const RedcapError('No hay token de REDCap en este ordenador (Ajustes).');
+    if (token.isEmpty) throw const RedcapError('There is no REDCap token on this computer (Settings).');
     final http.Response response;
     try {
       response = await _http
           .post(Uri.parse(url), body: {'token': token, 'format': 'json', 'returnFormat': 'json', ...body})
           .timeout(timeout);
     } on TimeoutException {
-      throw RedcapError('REDCap no respondió en ${timeout.inSeconds} s ($url).');
+      throw RedcapError('REDCap did not answer in ${timeout.inSeconds} s ($url).');
     } on Exception catch (e) {
-      throw RedcapError('No se pudo conectar con REDCap ($url): $e');
+      throw RedcapError('Could not connect to REDCap ($url): $e');
     }
     final Object? decoded;
     try {
       decoded = jsonDecode(utf8.decode(response.bodyBytes));
     } on FormatException {
-      throw RedcapError('REDCap respondió algo que no es JSON (HTTP ${response.statusCode}).');
+      throw RedcapError('REDCap answered something that is not JSON (HTTP ${response.statusCode}).');
     }
     if (response.statusCode != 200) {
       final error = decoded is Map ? decoded['error']?.toString() : null;
       if (response.statusCode == 403) {
-        throw RedcapError('REDCap rechazó el token (HTTP 403)${error == null ? '' : ': $error'}.');
+        throw RedcapError('REDCap refused the token (HTTP 403)${error == null ? '' : ': $error'}.');
       }
-      throw RedcapError('REDCap devolvió HTTP ${response.statusCode}${error == null ? '' : ': $error'}.');
+      throw RedcapError('REDCap returned HTTP ${response.statusCode}${error == null ? '' : ': $error'}.');
     }
     return decoded;
   }
@@ -75,7 +75,7 @@ class RedcapClient {
   Future<String> projectTitle() async {
     final data = await _post({'content': 'project'});
     if (data is Map && data['project_title'] != null) return data['project_title'].toString();
-    throw const RedcapError('REDCap no devolvió los datos del proyecto.');
+    throw const RedcapError('REDCap did not return the project data.');
   }
 
   /// The participants, with only [fields] (plus the record ID), merged over
@@ -91,7 +91,7 @@ class RedcapClient {
       'exportDataAccessGroups': 'false',
       for (var i = 0; i < asked.length; i++) 'fields[$i]': asked[i],
     });
-    if (data is! List) throw const RedcapError('REDCap no devolvió una lista de registros.');
+    if (data is! List) throw const RedcapError('REDCap did not return a list of records.');
     return mergeRecords(data, recordIdField: recordIdField);
   }
 }

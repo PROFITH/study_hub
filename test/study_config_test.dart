@@ -10,10 +10,10 @@ void main() {
     final c = loadRun4health();
     expect(c.study, 'RUN4HEALTH');
     expect(c.idPrefix, 'R4H');
-    expect(c.visits.map((v) => v.code), ['D0', 'VL', 'D8']);
+    expect(c.visits.map((v) => v.code), ['D0', 'FL', 'D8']);
     expect(c.labVisits.map((v) => v.code), ['D0', 'D8']);
     expect(c.visits[0].slots, hasLength(11));
-    expect(c.visits[1].folder, 'VL');
+    expect(c.visits[1].folder, 'FL');
     expect(c.normalizeId('8'), '8');
     expect(c.normalizeId('r4h_8'), '8');
     expect(c.visits[0].redcapEvent, 'da_0__visita_inici_arm_1');
@@ -24,7 +24,7 @@ void main() {
   test('the RUN4HEALTH slots are those of the LPT protocols', () {
     final c = loadRun4health();
     for (final name in ['run4health_base', 'run4health_day8_base']) {
-      // The sensor list of «RUN4HEALTH (base)» and its day 8 (lab_protocol_timer/assets/protocols).
+      // The sensor list of "RUN4HEALTH (base)" and its day 8 (lab_protocol_timer/assets/protocols).
       const lptSensors = [
         'matrix_wnd',
         'ax3_wnd',
@@ -65,7 +65,7 @@ slots:
 visits:
   - {code: D0, slots: [a, b]}
 '''),
-      throwsA(isA<StudyConfigError>().having((e) => e.message, 'message', contains('«b»'))),
+      throwsA(isA<StudyConfigError>().having((e) => e.message, 'message', contains('"b"'))),
     );
   });
 

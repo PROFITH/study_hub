@@ -45,7 +45,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # flutter-action unpacks the Flutter SDK with «unzip» when it is not in
+      # flutter-action unpacks the Flutter SDK with "unzip" when it is not in
       # the cache, which is the first build of every new branch. The runner
       # image of 7 December 2026 (Git 2.56.1.windows.2) no longer has unzip:
       # the cache is per branch, so the first build of a new
@@ -62,7 +62,7 @@ jobs:
           mkdir -p "$shims"
           cat > "$shims/unzip" <<'EOF'
           #!/usr/bin/env bash
-          # Stand-in for «unzip [-q] [-o] <zip> -d <folder>», which is all
+          # Stand-in for "unzip [-q] [-o] <zip> -d <folder>", which is all
           # flutter-action asks for.
           set -eu
           archive=""

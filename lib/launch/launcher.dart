@@ -16,7 +16,7 @@ class LaunchTarget {
   static const lpt = LaunchTarget('Lab Protocol Timer', 'lab_protocol_timer.exe', 'lab_protocol_timer');
   static const saves = LaunchTarget('SAVES Studio', 'SAVES_Studio.exe', 'SAVES Studio');
 
-  /// Where to look, in order: the path set in Ajustes, then the install
+  /// Where to look, in order: the path set in Settings, then the install
   /// folders of the installer.
   List<String> candidates(String configuredPath, Map<String, String> env) => [
     if (configuredPath.trim().isNotEmpty) configuredPath.trim(),

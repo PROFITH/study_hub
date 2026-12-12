@@ -28,11 +28,11 @@ class Phase {
   const Phase(this.kind, [this.visit]);
 
   String get label => switch (kind) {
-    PhaseKind.noConsent => 'Sin consentimiento',
-    PhaseKind.labVisitPending => 'Preparar ${visit?.label ?? 'visita'}',
-    PhaseKind.freeLiving => 'Vida libre',
-    PhaseKind.filesMissing => 'Faltan archivos',
-    PhaseKind.complete => 'Completo',
+    PhaseKind.noConsent => 'No consent',
+    PhaseKind.labVisitPending => 'Prepare ${visit?.label ?? 'visit'}',
+    PhaseKind.freeLiving => 'Free living',
+    PhaseKind.filesMissing => 'Files missing',
+    PhaseKind.complete => 'Complete',
   };
 }
 

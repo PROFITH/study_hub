@@ -150,14 +150,14 @@ class StudyConfig {
     try {
       doc = loadYaml(yamlText);
     } on YamlException catch (e) {
-      throw StudyConfigError('La configuración del estudio no es YAML válido: ${e.message}');
+      throw StudyConfigError('The study configuration is not valid YAML: ${e.message}');
     }
-    if (doc is! YamlMap) throw const StudyConfigError('La configuración del estudio está vacía.');
+    if (doc is! YamlMap) throw const StudyConfigError('The study configuration is empty.');
 
     String req(YamlMap m, String key, String where) {
       final v = m[key];
       if (v == null || v.toString().trim().isEmpty) {
-        throw StudyConfigError('Falta «$key» en $where.');
+        throw StudyConfigError('"$key" is missing in $where.');
       }
       return v.toString();
     }
@@ -165,7 +165,7 @@ class StudyConfig {
     List<String> strings(Object? v) => v is YamlList ? [for (final e in v) e.toString()] : const [];
 
     final redcapMap = doc['redcap'];
-    if (redcapMap is! YamlMap) throw const StudyConfigError('Falta el apartado «redcap».');
+    if (redcapMap is! YamlMap) throw const StudyConfigError('The "redcap" section is missing.');
     final redcap = RedcapFieldsConfig(
       url: req(redcapMap, 'url', 'redcap'),
       fields: strings(redcapMap['fields']),
@@ -175,18 +175,18 @@ class StudyConfig {
 
     final slotsMap = doc['slots'];
     if (slotsMap is! YamlMap || slotsMap.isEmpty) {
-      throw const StudyConfigError('Falta el apartado «slots» (huecos de sensor).');
+      throw const StudyConfigError('The "slots" section (sensor slots) is missing.');
     }
     final slots = <String, SlotConfig>{};
     for (final entry in slotsMap.entries) {
       final id = entry.key.toString();
       final m = entry.value;
-      if (m is! YamlMap) throw StudyConfigError('El hueco «$id» no tiene datos.');
+      if (m is! YamlMap) throw StudyConfigError('The slot "$id" has no data.');
       final files = strings(m['files']);
-      if (files.isEmpty) throw StudyConfigError('El hueco «$id» no dice qué archivos deja.');
+      if (files.isEmpty) throw StudyConfigError('The slot "$id" does not say which files it leaves.');
       slots[id] = SlotConfig(
         id: id,
-        device: req(m, 'device', 'el hueco «$id»'),
+        device: req(m, 'device', 'the slot "$id"'),
         site: m['site']?.toString() ?? '',
         files: files,
         writtenBy: m['written_by']?.toString(),
@@ -196,22 +196,22 @@ class StudyConfig {
 
     final visitsList = doc['visits'];
     if (visitsList is! YamlList || visitsList.isEmpty) {
-      throw const StudyConfigError('Falta el apartado «visits».');
+      throw const StudyConfigError('The "visits" section is missing.');
     }
     final visits = <VisitConfig>[];
     for (final v in visitsList) {
-      if (v is! YamlMap) throw const StudyConfigError('Hay una visita sin datos.');
-      final code = req(v, 'code', 'una visita');
+      if (v is! YamlMap) throw const StudyConfigError('A visit has no data.');
+      final code = req(v, 'code', 'a visit');
       final kindText = v['kind']?.toString() ?? 'lab';
       final kind = switch (kindText) {
         'lab' => VisitKind.lab,
         'free_living' => VisitKind.freeLiving,
-        _ => throw StudyConfigError('La visita «$code» tiene un tipo desconocido: «$kindText».'),
+        _ => throw StudyConfigError('The visit "$code" has an unknown kind: "$kindText".'),
       };
       final visitSlots = strings(v['slots']);
       for (final s in visitSlots) {
         if (!slots.containsKey(s)) {
-          throw StudyConfigError('La visita «$code» usa el hueco «$s», que no está en «slots».');
+          throw StudyConfigError('The visit "$code" uses the slot "$s", which is not in "slots".');
         }
       }
       visits.add(
@@ -228,14 +228,14 @@ class StudyConfig {
     }
     final codes = <String>{};
     for (final v in visits) {
-      if (!codes.add(v.code)) throw StudyConfigError('La visita «${v.code}» está repetida.');
+      if (!codes.add(v.code)) throw StudyConfigError('The visit "${v.code}" is repeated.');
     }
 
     return StudyConfig(
-      study: req(doc, 'study', 'la configuración'),
-      idPrefix: req(doc, 'id_prefix', 'la configuración'),
+      study: req(doc, 'study', 'the configuration'),
+      idPrefix: req(doc, 'id_prefix', 'the configuration'),
       tools: strings(doc['tools']),
-      sessionsRoot: req(doc, 'sessions_root', 'la configuración'),
+      sessionsRoot: req(doc, 'sessions_root', 'the configuration'),
       serverRoot: doc['server_root']?.toString(),
       participantFolder: doc['participant_folder']?.toString() ?? '{prefix}_{id}',
       redcap: redcap,

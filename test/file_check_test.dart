@@ -55,7 +55,7 @@ void main() {
     expect(globToRegExp('a.b').hasMatch('axb'), isFalse);
   });
 
-  test('a participant without folder: every visit without folder, Día 0 next', () async {
+  test('a participant without folder: every visit without folder, Day 0 next', () async {
     final checks = await FolderChecker(config).checkParticipant(root.path, '8');
     expect(checks.every((c) => !c.folderExists), isTrue);
     expect(deducePhase(config, consented: true, checks: checks).kind, PhaseKind.labVisitPending);
@@ -63,7 +63,7 @@ void main() {
     expect(deducePhase(config, consented: false, checks: checks).kind, PhaseKind.noConsent);
   });
 
-  test('a complete Día 0 puts the participant in free living', () async {
+  test('a complete Day 0 puts the participant in free living', () async {
     fullLabVisit('8', 'D0');
     final checks = await FolderChecker(config).checkParticipant(root.path, '8', consent: {'ci_video': '1'});
     final d0 = visit(checks, 'D0');
@@ -108,11 +108,11 @@ void main() {
     expect(d0.slots.firstWhere((s) => s.slot.id == 'polar_h10').status, SlotStatus.ok);
   });
 
-  test('free-living files go to their own folder, VL', () async {
+  test('free-living files go to their own folder, FL', () async {
     fullLabVisit('8', 'D0');
     fullLabVisit('8', 'D8');
     for (final s in ['matrix_wnd.bin', 'sens_thigh.csv', 'ax6_ankle_l.cwa', 'ax6_ankle_r.cwa']) {
-      put('R4H_8/VL/R4H_8_VL_$s');
+      put('R4H_8/FL/R4H_8_FL_$s');
     }
     final checks = await FolderChecker(config).checkParticipant(root.path, '8', consent: {'ci_video': '1'});
     for (final c in checks) {
@@ -121,9 +121,9 @@ void main() {
     }
     expect(deducePhase(config, consented: true, checks: checks).kind, PhaseKind.complete);
 
-    File(p.join(root.path, 'R4H_8', 'VL', 'R4H_8_VL_ax6_ankle_r.cwa')).deleteSync();
+    File(p.join(root.path, 'R4H_8', 'FL', 'R4H_8_FL_ax6_ankle_r.cwa')).deleteSync();
     final again = await FolderChecker(config).checkParticipant(root.path, '8', consent: {'ci_video': '1'});
-    expect(visit(again, 'VL').missingCount, 1);
+    expect(visit(again, 'FL').missingCount, 1);
     expect(deducePhase(config, consented: true, checks: again).kind, PhaseKind.filesMissing);
   });
 
@@ -142,18 +142,18 @@ void main() {
   test('a study of free living only: no programs, phase free living until the files are there', () async {
     final only = StudyConfig.parse('''
 study: VIDA
-id_prefix: VL
+id_prefix: FLO
 sessions_root: C:\\x
 redcap: {url: 'https://r/api/', consent_field: ci}
 slots:
-  ax3_wnd: {device: AX3, site: muñeca, files: ['{prefix}_{id}_{visit}_{slot}.cwa']}
+  ax3_wnd: {device: AX3, site: wrist, files: ['{prefix}_{id}_{visit}_{slot}.cwa']}
 visits:
   - {code: S1, kind: free_living, slots: [ax3_wnd]}
 ''');
     expect(only.uses('lpt'), isFalse);
     var checks = await FolderChecker(only).checkParticipant(root.path, '4');
     expect(deducePhase(only, consented: true, checks: checks).kind, PhaseKind.freeLiving);
-    put('VL_4/S1/VL_4_S1_ax3_wnd.cwa');
+    put('FLO_4/S1/FLO_4_S1_ax3_wnd.cwa');
     checks = await FolderChecker(only).checkParticipant(root.path, '4');
     expect(deducePhase(only, consented: true, checks: checks).kind, PhaseKind.complete);
   });

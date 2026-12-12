@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../hub_controller.dart';
 import '../settings/settings_store.dart';
 
-/// Ajustes de este ordenador: REDCap, carpetas, programas y configuración.
+/// Settings of this computer: REDCap, folders, programs and study configuration.
 Future<void> showSettingsDialog(BuildContext context, HubController controller) async {
   final s = controller.settings;
   final cfg = controller.config;
@@ -31,7 +31,7 @@ Future<void> showSettingsDialog(BuildContext context, HubController controller) 
           ),
         );
         return AlertDialog(
-          title: const Text('Ajustes de este ordenador'),
+          title: const Text('Settings of this computer'),
           content: SizedBox(
             width: 560,
             child: SingleChildScrollView(
@@ -41,10 +41,10 @@ Future<void> showSettingsDialog(BuildContext context, HubController controller) 
                 children: [
                   Text('REDCap', style: Theme.of(context).textTheme.titleSmall),
                   const SizedBox(height: 8),
-                  field('redcap_url', 'Dirección de la API', hint: cfg?.redcap.url),
+                  field('redcap_url', 'API address', hint: cfg?.redcap.url),
                   field(
                     'redcap_token',
-                    s.redcapToken.isEmpty ? 'Token' : 'Token (hay uno guardado; vacío lo mantiene)',
+                    s.redcapToken.isEmpty ? 'Token' : 'Token (one is saved; leave empty to keep it)',
                     obscure: true,
                   ),
                   if (s.redcapToken.isNotEmpty)
@@ -52,36 +52,36 @@ Future<void> showSettingsDialog(BuildContext context, HubController controller) 
                       contentPadding: EdgeInsets.zero,
                       value: removeToken,
                       onChanged: (v) => setState(() => removeToken = v ?? false),
-                      title: const Text('Quitar el token de este ordenador'),
+                      title: const Text('Remove the token from this computer'),
                     ),
                   const Text(
-                    'El token se guarda solo en este ordenador, para este usuario de Windows. '
-                    'study_hub solo lee de REDCap.',
+                    'The token is kept only on this computer, for this Windows user. '
+                    'study_hub only reads from REDCap.',
                     style: TextStyle(fontSize: 12),
                   ),
                   const SizedBox(height: 16),
-                  Text('Carpetas', style: Theme.of(context).textTheme.titleSmall),
+                  Text('Folders', style: Theme.of(context).textTheme.titleSmall),
                   const SizedBox(height: 8),
-                  field('sessions_root', 'Carpeta de las sesiones', hint: cfg?.sessionsRoot),
-                  field('server_root', 'Copia del servidor', hint: cfg?.serverRoot),
-                  Text('Programas', style: Theme.of(context).textTheme.titleSmall),
+                  field('sessions_root', 'Sessions folder', hint: cfg?.sessionsRoot),
+                  field('server_root', 'Server copy', hint: cfg?.serverRoot),
+                  Text('Programs', style: Theme.of(context).textTheme.titleSmall),
                   const SizedBox(height: 8),
-                  field('lpt_path', 'lab_protocol_timer.exe', hint: 'Vacío: donde lo pone su instalador'),
-                  field('saves_path', 'SAVES_Studio.exe', hint: 'Vacío: donde lo pone su instalador'),
-                  Text('Estudio', style: Theme.of(context).textTheme.titleSmall),
+                  field('lpt_path', 'lab_protocol_timer.exe', hint: 'Empty: where its installer puts it'),
+                  field('saves_path', 'SAVES_Studio.exe', hint: 'Empty: where its installer puts it'),
+                  Text('Study', style: Theme.of(context).textTheme.titleSmall),
                   const SizedBox(height: 8),
                   field(
                     'study_config_path',
-                    'Archivo de configuración del estudio (.yaml)',
-                    hint: 'Vacío: la de RUN4HEALTH incluida en la app',
+                    'Study configuration file (.yaml)',
+                    hint: 'Empty: the RUN4HEALTH one bundled with the app',
                   ),
                 ],
               ),
             ),
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancelar')),
-            FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Guardar')),
+            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+            FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Save')),
           ],
         );
       },

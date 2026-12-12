@@ -72,7 +72,7 @@ class HubController extends ChangeNotifier {
       final String text;
       if (path.isEmpty) {
         text = await rootBundle.loadString(bundledConfig);
-        configSource = 'incluida en la app (RUN4HEALTH)';
+        configSource = 'bundled with the app (RUN4HEALTH)';
       } else {
         text = await File(path).readAsString();
         configSource = path;
@@ -83,8 +83,7 @@ class HubController extends ChangeNotifier {
       configError = e.message;
     } on FileSystemException catch (e) {
       config = null;
-      configError =
-          'No se pudo leer la configuración del estudio: ${e.path ?? ''} (${e.osError?.message ?? e.message}).';
+      configError = 'Could not read the study configuration: ${e.path ?? ''} (${e.osError?.message ?? e.message}).';
     }
     notifyListeners();
   }
@@ -121,7 +120,7 @@ class HubController extends ChangeNotifier {
     List<ParticipantRecord>? records;
     redcapError = null;
     if (settings.redcapToken.trim().isEmpty) {
-      redcapError = 'Sin token de REDCap en este ordenador: los participantes salen de las carpetas.';
+      redcapError = 'No REDCap token on this computer: participants come from the folders.';
     } else {
       final client = RedcapClient(url: redcapUrl, token: settings.redcapToken.trim());
       try {

@@ -17,7 +17,7 @@ Future<void> main() async {
   await controller.init();
 }
 
-/// With STUDY_HUB_SELFTEST=1 (the release workflow), the app writes «OK» to
+/// With STUDY_HUB_SELFTEST=1 (the release workflow), the app writes "OK" to
 /// STUDY_HUB_SELFTEST_FILE once it has drawn for a few seconds, and closes.
 void _selfTestIfAsked() {
   final env = Platform.environment;

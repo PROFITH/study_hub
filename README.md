@@ -1,38 +1,40 @@
 # study_hub
 
-Plataforma de escritorio (Windows) para las sesiones de medición de los estudios con wearables de PROFITH. Lleva al técnico por las fases de cada participante y reúne en un sitio lo que hoy está repartido: REDCap, las carpetas de las sesiones, Lab Protocol Timer (LPT) y SAVES Studio.
+Desktop platform (Windows) for the measurement sessions of PROFITH's wearable studies. It walks the technician through each participant's phases and brings together what is spread today: REDCap, the session folders, Lab Protocol Timer (LPT) and SAVES Studio.
 
-Empieza con RUN4HEALTH; después WEARGAP y otros estudios del grupo. Cada estudio se describe en un archivo de configuración, así que un estudio nuevo no necesita código nuevo mientras use visitas, huecos de sensor y archivos.
+It starts with RUN4HEALTH, then WEARGAP and other studies of the group. Each study is described in a configuration file, so a new study needs no new code as long as it uses visits, sensor slots and files.
 
-## Qué hace la versión 0.1 (solo lectura)
+## What version 0.1 does (read only)
 
-- **Participantes y fase.** Lee de REDCap el `record_id` y el consentimiento (ningún dato identificativo) y busca las carpetas de participante. La fase se deduce: sin consentimiento, preparar la siguiente visita, vida libre, faltan archivos, completo.
-- **Control de archivos.** Para cada visita compara la carpeta con lo esperado: un archivo por hueco de sensor con su nombre (`R4H_8_D0_ax6_ankle_l.cwa`), los de los Polar y el vídeo que escribe LPT (el vídeo solo si hay permiso), y los archivos propios de la sesión de LPT. Señala los vacíos y los que no encajan con nada (descargas sin renombrar). Puede mirar el ordenador del laboratorio o la copia del servidor.
-- **Accesos.** Botones que abren LPT y SAVES Studio (solo los que usa el estudio) y las carpetas.
+- **Participants and phase.** Reads the `record_id` and the consent from REDCap (no identifying data) and looks for the participant folders. The phase is deduced: no consent, prepare the next visit, free living, files missing, complete.
+- **File check.** For each visit it compares the folder with what is expected: one file per sensor slot with its name (`R4H_8_D0_ax6_ankle_l.cwa`), the Polar files and the video LPT writes (the video only with permission), and LPT's own session files. It flags empty files and files that match nothing (downloads not renamed). It can look at the laboratory computer or at the server copy.
+- **Shortcuts.** Buttons that open LPT and SAVES Studio (only those the study uses) and the folders.
 
-No escribe en REDCap ni en las carpetas. El alta, el inventario de unidades, la asignación a participantes, la preparación que lee LPT y los cuestionarios por enlace vienen después (ver la estrategia).
+It does not write to REDCap or to the folders. Enrolment, the unit inventory, assigning units to participants, the preparation LPT reads and questionnaires by link come later.
 
-## Configuración del estudio
+## Study configuration
 
-`assets/studies/run4health.yaml` viene con la app. Otro estudio se elige en Ajustes con su archivo `.yaml`. Define:
+`assets/studies/run4health.yaml` comes with the app. Another study is chosen in Settings with its `.yaml` file. It defines:
 
 - `study`, `id_prefix`, `participant_folder` (`{prefix}_{id}`), `sessions_root`, `server_root`;
-- `tools`: los programas que usa (`lpt`, `saves`);
-- `redcap`: dirección, los únicos campos que se leen y el campo de consentimiento;
-- `lpt_files` e `ignore_files`;
-- `slots`: cada hueco de sensor con su dispositivo, sitio y patrones de archivo (`{prefix}_{id}_{visit}_{slot}.cwa`), quién lo escribe (`written_by: lpt`) y el permiso que necesita (`requires_consent`);
-- `visits`: en orden, de laboratorio (`lab`, con evento de REDCap y protocolo de LPT) o de vida libre (`free_living`), con su carpeta y sus huecos.
+- `tools`: the programs it uses (`lpt`, `saves`);
+- `redcap`: address, the only fields that are read and the consent field;
+- `lpt_files` and `ignore_files`;
+- `slots`: each sensor slot with its device, site and file patterns (`{prefix}_{id}_{visit}_{slot}.cwa`), who writes it (`written_by: lpt`) and the permission it needs (`requires_consent`);
+- `visits`: in order, laboratory (`lab`, with REDCap event and LPT protocol) or free living (`free_living`), with their folder and slots. Free-living files go to their own folder (`R4H_8\FL`), never inside a laboratory visit folder, because SAVES loads every sensor file of a session folder and its subfolders.
 
-## Token de REDCap
+## REDCap token
 
-Nunca va en el código ni en el repositorio. Se escribe en Ajustes en cada ordenador y queda en las preferencias de ese usuario de Windows, sin cifrar, como en LPT.
+Never in the code or the repository. It is typed in Settings on each computer and kept in that Windows user's preferences, unencrypted, as in LPT.
 
-## Desarrollo
+## Development
+
+Flutter 3.47.9 (pinned, see `docs/releasing.md`) and Visual Studio with "Desktop development with C++".
 
 ```
-flutter pub get --enforce-lockfile
+flutter pub get
 flutter test
 flutter run -d windows
 ```
 
-Flutter 3.47.9 (fijado, ver `docs/releasing.md`). Cada cambio va en una rama con su PR; las versiones se publican con GitHub Actions como pre-release.
+Every change goes in a branch with its pull request. Each pull request run leaves the installer and the portable zip as artifacts in GitHub Actions; releases are published as pre-releases.

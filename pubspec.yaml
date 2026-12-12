@@ -1,5 +1,5 @@
 name: study_hub
-description: "Plataforma de sesiones de medición: participantes, fases, archivos esperados y accesos a LPT y SAVES."
+description: "Measurement session platform: participants, phases, expected files and shortcuts to LPT and SAVES."
 publish_to: 'none'
 
 # Windows uses build-name as the product version (shown in the title bar).

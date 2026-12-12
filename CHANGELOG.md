@@ -1,11 +1,11 @@
 # Changelog
 
-## 0.1.0 (sin publicar)
+## 0.1.0 (unreleased)
 
-Primera versión, de solo lectura.
+First version, read only.
 
-- Lista de participantes desde REDCap (solo `record_id` y los campos de consentimiento) y desde las carpetas de sesiones.
-- Fase de cada participante deducida de REDCap y de las carpetas: sin consentimiento, preparar visita, vida libre, faltan archivos, completo.
-- Control de archivos por visita según la configuración del estudio: cada hueco de sensor (encontrado, vacío, falta, no se espera sin permiso), los archivos de la sesión de LPT y los archivos no esperados (descargas sin renombrar). Mira también la segunda sesión de una visita (`D0_<fecha>`) y la copia del servidor.
-- Botones que abren Lab Protocol Timer y SAVES Studio (solo los que usa el estudio) y las carpetas.
-- Configuración de RUN4HEALTH incluida (`assets/studies/run4health.yaml`); otro estudio, con su archivo en Ajustes.
+- Participants from REDCap (only `record_id` and the consent fields) and from the session folders. A record typed as `R4H_8` joins `8`, and repeated records are flagged.
+- Each participant's phase, deduced from REDCap and the folders: no consent, prepare visit, free living, files missing, complete.
+- File check per visit from the study configuration: each sensor slot (found, empty, missing, not expected without permission), LPT's session files and unexpected files (downloads not renamed). Also looks at a second session of a visit (`D0_<date>`) and at the server copy.
+- Buttons that open Lab Protocol Timer and SAVES Studio (only those the study uses) and the folders.
+- RUN4HEALTH configuration bundled (`assets/studies/run4health.yaml`); another study with its file in Settings.

@@ -47,6 +47,10 @@ class HubController extends ChangeNotifier {
   Map<String, List<String>> duplicates = const {};
   DateTime? lastRefresh;
   bool loading = false;
+
+  /// The folder being checked (this computer or the server) answered at the
+  /// last refresh.
+  bool rootReachable = true;
   CheckedRoot root = CheckedRoot.local;
 
   /// Text of the configuration in use, to show where it came from.
@@ -187,8 +191,9 @@ class HubController extends ChangeNotifier {
     final folderIds = <String>{};
     if (rootPath != null && rootPath.isNotEmpty) {
       final dir = Directory(rootPath);
+      rootReachable = await folderExists(rootPath);
       try {
-        if (await dir.exists()) {
+        if (rootReachable) {
           await for (final e in dir.list(followLinks: false)) {
             if (e is! Directory) continue;
             final id = cfg.idFromFolder(p.basename(e.path));

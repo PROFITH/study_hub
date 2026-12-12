@@ -46,8 +46,8 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _openFolder(String path) async {
-    if (!Directory(path).existsSync()) {
-      _snack('The folder does not exist yet: $path');
+    if (!await folderExists(path)) {
+      _snack('The folder does not exist or cannot be reached: $path');
       return;
     }
     await openFolder(path);
@@ -188,8 +188,16 @@ class _HomePageState extends State<HomePage> {
       out.add(banner(Icons.content_copy, 'Repeated REDCap records for the same participant: $list.', Colors.red));
     }
     final root = c.checkedRoot;
-    if (root != null && c.config != null && !Directory(root).existsSync()) {
-      out.add(banner(Icons.folder_off_outlined, 'The sessions folder was not found: $root', Colors.orange));
+    if (root != null && c.config != null && !c.loading && !c.rootReachable) {
+      out.add(
+        banner(
+          Icons.folder_off_outlined,
+          c.root == CheckedRoot.server
+              ? 'The server copy cannot be reached: $root. Check the network or the path in Settings.'
+              : 'The sessions folder was not found: $root',
+          Colors.orange,
+        ),
+      );
     }
     return out;
   }

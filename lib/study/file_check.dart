@@ -74,6 +74,16 @@ class VisitCheck {
   bool get complete => folderExists && missingCount == 0;
 }
 
+/// Whether [path] is a folder; false also when it cannot be reached (a
+/// server that does not answer throws instead of saying no).
+Future<bool> folderExists(String path) async {
+  try {
+    return await Directory(path).exists();
+  } on FileSystemException {
+    return false;
+  }
+}
+
 /// A glob with `*` as the only wildcard, compared without case (Windows).
 RegExp globToRegExp(String glob) {
   final escaped = glob.split('*').map(RegExp.escape).join('.*');
@@ -99,13 +109,19 @@ class FolderChecker {
     Map<String, String> consent = const {},
   }) async {
     final participantDir = Directory(p.join(root, config.participantFolderName(recordId)));
-    final exists = await participantDir.exists();
-    final subfolders = exists
-        ? [
-            await for (final e in participantDir.list(followLinks: false))
-              if (e is Directory) p.basename(e.path),
-          ]
-        : <String>[];
+    // A folder that does not exist, or a server that does not answer, has
+    // no visit folders.
+    var subfolders = <String>[];
+    try {
+      if (await participantDir.exists()) {
+        subfolders = [
+          await for (final e in participantDir.list(followLinks: false))
+            if (e is Directory) p.basename(e.path),
+        ];
+      }
+    } on FileSystemException {
+      subfolders = [];
+    }
 
     // Every folder name each visit uses, and the files in them.
     final filesByFolder = <String, List<FoundFile>>{};

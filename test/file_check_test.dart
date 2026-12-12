@@ -167,4 +167,11 @@ visits:
     checks = await FolderChecker(only).checkParticipant(root.path, '4');
     expect(deducePhase(only, consented: true, checks: checks).kind, PhaseKind.complete);
   });
+
+  test('a folder that cannot be reached counts as missing, without throwing', () async {
+    expect(await folderExists(p.join(root.path, 'nope')), isFalse);
+    expect(await folderExists(root.path), isTrue);
+    final checks = await FolderChecker(config).checkParticipant(p.join(root.path, 'nope'), 'R4H008');
+    expect(checks.every((c) => !c.folderExists), isTrue);
+  });
 }

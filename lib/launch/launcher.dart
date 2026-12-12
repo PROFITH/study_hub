@@ -31,7 +31,11 @@ class LaunchTarget {
   /// The first candidate that exists, or null.
   String? find(String configuredPath, {Map<String, String>? env}) {
     for (final c in candidates(configuredPath, env ?? Platform.environment)) {
-      if (File(c).existsSync()) return c;
+      try {
+        if (File(c).existsSync()) return c;
+      } on FileSystemException {
+        // A path on a server that does not answer.
+      }
     }
     return null;
   }

@@ -1,0 +1,133 @@
+# Configuración de RUN4HEALTH para study_hub.
+#
+# Lo que la app espera encontrar en cada carpeta sale de aquí. Los huecos y
+# los nombres de archivo son los de los protocolos v16 (proyecto.yaml de las
+# guías comunes) y los del protocolo «RUN4HEALTH (base)» de LPT.
+#
+# Marcadores en los patrones:
+#   {prefix}  prefijo del estudio (R4H)
+#   {id}      record_id del participante (8)
+#   {visit}   código de la visita en los nombres de archivo (D0, D8, VL)
+#   {slot}    identificador del hueco (ax6_ankle_l)
+#   *         cualquier texto
+
+study: RUN4HEALTH
+id_prefix: R4H
+
+# Programas que usa este estudio: la app solo muestra sus botones. Un estudio
+# solo de vida libre (acelerómetros y encuestas) lo deja vacío.
+tools: [lpt, saves]
+
+# Carpeta madre de las sesiones en el ordenador del laboratorio; cada
+# ordenador puede cambiarla en Ajustes. %USERPROFILE% se sustituye al leerla.
+# Nota: en un Windows con OneDrive el escritorio puede estar en otra ruta.
+sessions_root: '%USERPROFILE%\Desktop\RUN4HEALTH\data'
+
+# Copia del servidor. Se comprueba solo si la ruta responde.
+server_root: '\\fisiolab1.ugr.es\run4health\data'
+
+# La carpeta de cada participante: <sessions_root>\R4H_8
+participant_folder: '{prefix}_{id}'
+
+redcap:
+  url: 'https://minerva.ugr.es/api/'
+  # Solo se leen estos campos: ningún dato identificativo sale de REDCap.
+  fields: [record_id, ci, fecha_ci, ci_video]
+  consent_field: ci
+  consent_date_field: fecha_ci
+
+# Lo que LPT deja en la carpeta de toda sesión de laboratorio.
+lpt_files:
+  - session_manifest.json
+  - session_state.json
+  - session_events.csv
+  - activity_markers.csv
+  - sync_windows.csv
+
+# Otros archivos de LPT y de los programas de descarga que pueden estar en la
+# carpeta sin ser un error. Cualquier otro archivo que no encaje con un hueco
+# se señala como «no esperado» (suele ser una descarga sin renombrar).
+ignore_files:
+  - dispositivos.csv
+  - redcap_records.json
+  - lpt_*
+  - '*.log'
+  - desktop.ini
+  - Thumbs.db
+
+slots:
+  matrix_wnd:
+    device: Matrix
+    site: muñeca no dominante
+    files: ['{prefix}_{id}_{visit}_{slot}.bin']
+  ax3_wnd:
+    device: AX3
+    site: muñeca no dominante
+    files: ['{prefix}_{id}_{visit}_{slot}.cwa']
+  ax3_wd:
+    device: AX3
+    site: muñeca dominante
+    files: ['{prefix}_{id}_{visit}_{slot}.cwa']
+  sens_thigh:
+    device: SENS
+    site: muslo
+    files: ['{prefix}_{id}_{visit}_{slot}.csv']
+  ax6_shoe_l:
+    device: AX6
+    site: zapatilla izquierda
+    files: ['{prefix}_{id}_{visit}_{slot}.cwa']
+  ax6_shoe_r:
+    device: AX6
+    site: zapatilla derecha
+    files: ['{prefix}_{id}_{visit}_{slot}.cwa']
+  ax6_ankle_l:
+    device: AX6
+    site: tobillo izquierdo
+    files: ['{prefix}_{id}_{visit}_{slot}.cwa']
+  ax6_ankle_r:
+    device: AX6
+    site: tobillo derecho
+    files: ['{prefix}_{id}_{visit}_{slot}.cwa']
+  polar_h10:
+    device: Polar H10
+    site: pecho
+    written_by: lpt
+    files: ['polar_*_{slot}_*.csv']
+  verity_arm:
+    device: Polar Verity Sense
+    site: brazo no dominante
+    written_by: lpt
+    files: ['polar_*_{slot}_*.csv']
+  cam_room:
+    device: Cámara
+    site: sala
+    written_by: lpt
+    files: ['*.mp4']
+    # Sin este permiso en REDCap no se espera vídeo.
+    requires_consent: ci_video
+
+visits:
+  - code: D0
+    label: Día 0
+    kind: lab
+    redcap_event: da_0__visita_inici_arm_1
+    lpt_protocol: run4health_base
+    slots: [matrix_wnd, ax3_wnd, ax3_wd, sens_thigh, ax6_shoe_l, ax6_shoe_r,
+            ax6_ankle_l, ax6_ankle_r, polar_h10, verity_arm, cam_room]
+
+  # POR CONFIRMAR con Jairo: las unidades de vida libre se entregan el Día 0 y
+  # se descargan el Día 8. Aquí se supone que sus archivos van a la carpeta
+  # D8 con el código VL en el nombre (R4H_8_VL_ax6_ankle_l.cwa).
+  - code: VL
+    label: Vida libre
+    kind: free_living
+    folder: D8
+    slots: [matrix_wnd, sens_thigh, ax6_ankle_l, ax6_ankle_r]
+
+  - code: D8
+    label: Día 8
+    kind: lab
+    redcap_event: da_8__visita_final_arm_1
+    lpt_protocol: run4health_day8_base
+    slots: [matrix_wnd, ax3_wnd, ax3_wd, sens_thigh, ax6_shoe_l, ax6_shoe_r,
+            ax6_ankle_l, ax6_ankle_r, polar_h10, verity_arm, cam_room]

@@ -126,6 +126,17 @@ class RedcapClient {
     ];
   }
 
+  /// Replaces the project's whole data dictionary with [rows] (REDCap's
+  /// API has no other way). Only for a project in development; give it the
+  /// current dictionary with the new fields added. Returns how many fields
+  /// REDCap says it has.
+  Future<int> importDictionary(List<Map<String, String>> rows) async {
+    final data = await _post({'content': 'metadata', 'data': jsonEncode(rows)});
+    final n = data is num ? data.toInt() : int.tryParse(data.toString());
+    if (n == null) throw RedcapError('REDCap did not accept the dictionary: $data');
+    return n;
+  }
+
   /// Project settings: `is_longitudinal`, `in_production`, …
   Future<Map> projectInfo() async {
     final data = await _post({'content': 'project'});

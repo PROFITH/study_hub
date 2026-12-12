@@ -90,4 +90,23 @@ void main() {
     expect(parseRedcapDate('2026-02-30'), isNull);
     expect(parseChoices('1, Sí | 0, No | 2, Otro, con coma'), {'1': 'Sí', '0': 'No', '2': 'Otro, con coma'});
   });
+
+  test('the dictionary goes back whole, as JSON, and REDCap answers how many fields it has', () async {
+    late Map<String, String> sent;
+    final redcap = RedcapClient(
+      url: 'https://redcap.example/api/',
+      token: 'T',
+      client: MockClient((request) async {
+        sent = request.bodyFields;
+        return http.Response('2', 200);
+      }),
+    );
+    final n = await redcap.importDictionary([
+      {'field_name': 'record_id', 'form_name': 'f'},
+      {'field_name': 'sl_initialized', 'form_name': 'sensor_log', 'field_type': 'yesno'},
+    ]);
+    expect(n, 2);
+    expect(sent['content'], 'metadata');
+    expect((jsonDecode(sent['data']!) as List).last['field_name'], 'sl_initialized');
+  });
 }

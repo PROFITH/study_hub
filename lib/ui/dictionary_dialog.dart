@@ -32,6 +32,7 @@ class _DictionaryDialogState extends State<_DictionaryDialog> {
   String? _error;
   bool _busy = false;
   (String, String)? _saved;
+  String? _imported;
 
   @override
   void initState() {
@@ -51,6 +52,7 @@ class _DictionaryDialogState extends State<_DictionaryDialog> {
       _error = null;
       _saved = null;
     });
+    // _imported stays: it says what was done before this check.
     try {
       final check = await widget.controller.checkRedcapDictionary(added: _added);
       if (mounted) setState(() => _check = check);
@@ -96,6 +98,42 @@ class _DictionaryDialogState extends State<_DictionaryDialog> {
     }
   }
 
+  Future<void> _addInRedcap() async {
+    final check = _check;
+    if (check == null) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('Add ${check.toAdd.length} fields in REDCap?'),
+        content: const Text(
+          'study_hub saves the dictionary as it is now, then sends REDCap the same dictionary with the new '
+          'fields added. Existing fields and data are not changed. Only for a project in development.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Add in REDCap')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final (backup, _, n) = await widget.controller.addFieldsInRedcap(check, added: _added);
+      _imported =
+          '${check.toAdd.length} fields added. REDCap has $n fields now. Backup of the dictionary as it was: $backup';
+      await _run();
+    } on RedcapError catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    } on FileSystemException catch (e) {
+      if (mounted) setState(() => _error = 'Could not save the backup, nothing was sent: ${e.path ?? ''}.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -128,7 +166,7 @@ class _DictionaryDialogState extends State<_DictionaryDialog> {
             'Project: ${check.projectTitle}',
             switch (check.inProduction) {
               true => 'In production: upload the new dictionary in Draft mode (Project Setup → Data Dictionary).',
-              false => 'In development: the new dictionary can be uploaded on the Data Dictionary page.',
+              false => 'In development: "Add the fields in REDCap" sends them (after saving a backup).',
               null => '',
             },
             '${check.existing.length} fields in REDCap · ${same.length} the study needs are already there.',
@@ -197,6 +235,11 @@ class _DictionaryDialogState extends State<_DictionaryDialog> {
                   padding: const EdgeInsets.only(top: 12),
                   child: Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
                 ),
+              if (_imported != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: SelectableText(_imported!, style: const TextStyle(color: Colors.green)),
+                ),
               ...children,
               if (_saved != null) ...[
                 heading('Saved', Colors.green),
@@ -219,11 +262,17 @@ class _DictionaryDialogState extends State<_DictionaryDialog> {
             label: const Text('Open folder'),
           ),
         TextButton(onPressed: _busy ? null : _run, child: const Text('Check again')),
-        FilledButton.icon(
+        OutlinedButton.icon(
           onPressed: _busy || check == null || check.toAdd.isEmpty ? null : _save,
           icon: const Icon(Icons.save_alt),
           label: const Text('Save dictionary files'),
         ),
+        if (check?.inProduction == false)
+          FilledButton.icon(
+            onPressed: _busy || check!.toAdd.isEmpty ? null : _addInRedcap,
+            icon: const Icon(Icons.playlist_add),
+            label: const Text('Add the fields in REDCap'),
+          ),
         TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close')),
       ],
     );

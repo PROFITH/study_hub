@@ -132,6 +132,54 @@ class HubController extends ChangeNotifier {
 
   bool get canEnrol => config?.enrolment != null && settings.redcapToken.trim().isNotEmpty;
 
+  /// The text of the study configuration in use.
+  Future<String> studyText() async {
+    final path = settings.studyConfigPath.trim();
+    return path.isEmpty ? rootBundle.loadString(bundledConfig) : File(path).readAsString();
+  }
+
+  /// Where "Study setup" saves the configuration the first time: a
+  /// study_hub folder beside the server's data folder, so every laboratory
+  /// computer can use it; Documents when the server does not answer.
+  Future<String> suggestedStudyPath() async {
+    final current = settings.studyConfigPath.trim();
+    if (current.isNotEmpty) return current;
+    final name = '${(config?.study ?? 'study').toLowerCase()}.yaml';
+    final server = serverRoot;
+    if (server != null && await folderExists(server)) return p.join(p.dirname(server), 'study_hub', name);
+    final home = Platform.environment['USERPROFILE'] ?? Platform.environment['HOME'] ?? '.';
+    return p.join(home, 'Documents', 'study_hub', 'studies', name);
+  }
+
+  /// Saves [text] at [path] (the old file is kept as .bak), copies the
+  /// study's bundled dictionary beside it when it is not there, and makes
+  /// this computer use it.
+  Future<void> saveStudy(String text, String path) async {
+    final file = File(path);
+    await file.parent.create(recursive: true);
+    if (await file.exists()) await file.copy('$path.bak');
+    final tmp = File('$path.tmp');
+    await tmp.writeAsString(text);
+    await tmp.rename(path);
+    final dict = StudyConfig.parse(text).redcap.dictionary;
+    if (dict != null && dict.trim().isNotEmpty && !p.isAbsolute(dict)) {
+      final target = File(p.join(p.dirname(path), dict));
+      if (!await target.exists()) {
+        try {
+          await target.writeAsString(await rootBundle.loadString('assets/studies/$dict'));
+        } on FlutterError {
+          // Not bundled: the administrator puts it there.
+        }
+      }
+    }
+    if (settings.studyConfigPath.trim() != path) {
+      await applySettings(HubSettings.fromMap({...settings.toMap(), 'study_config_path': path}));
+    } else {
+      await _loadConfig();
+      await refresh();
+    }
+  }
+
   static const builtInDictionary = 'assets/redcap/study_hub_fields.csv';
 
   /// The study's own dictionary: beside its configuration file, or bundled.
@@ -208,6 +256,36 @@ class HubController extends ChangeNotifier {
     await File(backup).writeAsString(dictionaryToCsv(check.existing));
     await File(merged).writeAsString(dictionaryToCsv(check.merged));
     return (backup, merged);
+  }
+
+  /// Adds the missing fields in REDCap: saves the dictionary as it was,
+  /// then sends it back with the new fields. Only for a project in
+  /// development; REDCap is read again first so nothing changed meanwhile
+  /// is lost. Returns the saved files and how many fields REDCap has now.
+  Future<(String, String, int)> addFieldsInRedcap(
+    DictionaryCheck check, {
+    List<DictionaryField> added = const [],
+  }) async {
+    final fresh = await checkRedcapDictionary(added: added);
+    if (fresh.inProduction != false) {
+      throw const RedcapError(
+        'The project is not in development: upload the new dictionary in Draft mode on the Data Dictionary page.',
+      );
+    }
+    final wantedNames = {for (final f in check.toAdd) f.name};
+    final freshNames = {for (final f in fresh.toAdd) f.name};
+    if (wantedNames.length != freshNames.length || !wantedNames.containsAll(freshNames)) {
+      throw const RedcapError('The REDCap dictionary changed since it was checked: check again.');
+    }
+    if (fresh.toAdd.isEmpty) throw const RedcapError('REDCap already has every field.');
+    final (backup, merged) = await saveDictionaryFiles(fresh);
+    final client = _client();
+    try {
+      final n = await client.importDictionary([for (final f in fresh.merged) f.values]);
+      return (backup, merged, n);
+    } finally {
+      client.close();
+    }
   }
 
   RedcapClient _client() => RedcapClient(url: redcapUrl, token: settings.redcapToken.trim());

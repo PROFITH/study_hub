@@ -12,6 +12,7 @@ import 'dictionary_dialog.dart';
 import 'new_participant_dialog.dart';
 import 'prepare_visit_dialog.dart';
 import 'settings_dialog.dart';
+import 'study_setup_page.dart';
 
 class HomePage extends StatefulWidget {
   final HubController controller;
@@ -96,6 +97,11 @@ class _HomePageState extends State<HomePage> {
                 tooltip: 'Read REDCap and the folders again',
                 onPressed: c.loading ? null : c.refresh,
                 icon: const Icon(Icons.refresh),
+              ),
+              IconButton(
+                tooltip: 'Study setup (administrator)',
+                onPressed: () => openStudySetup(context, c),
+                icon: const Icon(Icons.tune),
               ),
               IconButton(
                 tooltip: 'Check the REDCap dictionary',

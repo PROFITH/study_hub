@@ -8,6 +8,7 @@ import '../main.dart' show appVersion;
 import '../study/file_check.dart';
 import '../study/phase.dart';
 import '../study/study_config.dart';
+import 'choose_study_view.dart';
 import 'dictionary_dialog.dart';
 import 'new_participant_dialog.dart';
 import 'prepare_visit_dialog.dart';
@@ -117,51 +118,53 @@ class _HomePageState extends State<HomePage> {
               ),
             ],
           ),
-          body: Column(
-            children: [
-              _launchBar(context),
-              if (c.loading || c.syncing) const LinearProgressIndicator(),
-              if (c.syncing && c.syncProgress.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                  child: Text('Copying ${c.syncProgress}', style: Theme.of(context).textTheme.bodySmall),
-                ),
-              ..._banners(context),
-              const Divider(height: 1),
-              Expanded(
-                child: cfg == null
-                    ? const SizedBox()
-                    : Row(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          SizedBox(
-                            width: 320,
-                            child: Column(
+          body: c.needsStudy
+              ? ChooseStudyView(controller: c)
+              : Column(
+                  children: [
+                    _launchBar(context),
+                    if (c.loading || c.syncing) const LinearProgressIndicator(),
+                    if (c.syncing && c.syncProgress.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                        child: Text('Copying ${c.syncProgress}', style: Theme.of(context).textTheme.bodySmall),
+                      ),
+                    ..._banners(context),
+                    const Divider(height: 1),
+                    Expanded(
+                      child: cfg == null
+                          ? const SizedBox()
+                          : Row(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
-                                if (cfg.enrolment != null)
-                                  Padding(
-                                    padding: const EdgeInsets.all(12),
-                                    child: Tooltip(
-                                      message: c.canEnrol ? '' : 'Needs the REDCap token (Settings)',
-                                      child: FilledButton.icon(
-                                        onPressed: c.canEnrol && !c.loading ? _newParticipant : null,
-                                        icon: const Icon(Icons.person_add_alt_1),
-                                        label: const Text('New participant'),
-                                      ),
-                                    ),
+                                SizedBox(
+                                  width: 320,
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                                    children: [
+                                      if (cfg.enrolment != null)
+                                        Padding(
+                                          padding: const EdgeInsets.all(12),
+                                          child: Tooltip(
+                                            message: c.canEnrol ? '' : 'Needs the REDCap token (Settings)',
+                                            child: FilledButton.icon(
+                                              onPressed: c.canEnrol && !c.loading ? _newParticipant : null,
+                                              icon: const Icon(Icons.person_add_alt_1),
+                                              label: const Text('New participant'),
+                                            ),
+                                          ),
+                                        ),
+                                      Expanded(child: _participantList(context)),
+                                    ],
                                   ),
-                                Expanded(child: _participantList(context)),
+                                ),
+                                const VerticalDivider(width: 1),
+                                Expanded(child: _detail(context)),
                               ],
                             ),
-                          ),
-                          const VerticalDivider(width: 1),
-                          Expanded(child: _detail(context)),
-                        ],
-                      ),
-              ),
-            ],
-          ),
+                    ),
+                  ],
+                ),
         );
       },
     );

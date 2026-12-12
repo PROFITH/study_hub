@@ -75,7 +75,7 @@ Future<void> showSettingsDialog(BuildContext context, HubController controller) 
                   field(
                     'study_config_path',
                     'Study configuration file (.yaml)',
-                    hint: 'Empty: the RUN4HEALTH one bundled with the app',
+                    hint: 'Empty: choose the study at start · bundled:run4health = the example',
                   ),
                 ],
               ),

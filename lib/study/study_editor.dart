@@ -149,3 +149,46 @@ class StudyEditor {
 
   void setAdminPin(String pin) => set(['admin_pin_sha256'], pin.trim().isEmpty ? null : hashPin(pin));
 }
+
+/// A new study file: one example slot and one laboratory visit, to be
+/// completed in Study setup.
+String newStudyTemplate({required String study, required String prefix}) {
+  final folder = study.replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '_');
+  return '''
+# $study configuration for study_hub. Edit it in Study setup.
+
+study: $study
+id_prefix: $prefix
+
+# Programs this study uses: lpt (Lab Protocol Timer), saves (SAVES Studio),
+# omgui (OmGui).
+tools: [omgui]
+
+# Parent folder of the sessions on the laboratory computers.
+sessions_root: '%USERPROFILE%\\Desktop\\$folder\\data'
+
+# The participant ID: REDCap record_id, folder and start of file names.
+participant_id: '{prefix}{n:3}'
+participant_label: '{id}'
+
+redcap:
+  url: 'https://minerva.ugr.es/api/'
+  fields: [record_id, consent]
+  consent_field: consent
+
+# Each slot is one unit in one place.
+slots:
+  ax6_wrist:
+    device: AX6
+    site: non-dominant wrist
+    sampling_hz: 100
+    range_g: 8
+    files: ['{participant}_{visit}_{slot}.cwa']
+
+visits:
+  - code: D0
+    label: Day 0
+    kind: lab
+    slots: [ax6_wrist]
+''';
+}

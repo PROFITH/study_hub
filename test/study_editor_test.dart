@@ -73,4 +73,12 @@ void main() {
     expect(StudyEditor.parseNumber(''), isNull);
     expect(StudyEditor.parseNumber('x'), isNull);
   });
+
+  test('a new study starts from a template that loads', () {
+    final e = StudyEditor(newStudyTemplate(study: 'WEARGAP', prefix: 'WG'));
+    final (cfg, error) = e.validate();
+    expect(error, isNull);
+    expect(cfg!.formatId(1), 'WG001');
+    expect(cfg.sessionsRoot, contains(r'\Desktop\WEARGAP\data'));
+  });
 }

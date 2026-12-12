@@ -47,7 +47,10 @@ enum CheckedRoot { local, server }
 /// Loads the configuration, reads REDCap and checks the folders. Read only:
 /// it never writes to REDCap or to the session folders.
 class HubController extends ChangeNotifier {
+  /// The example study that comes with the app. Settings keep
+  /// `bundled:run4health` when a computer chooses it.
   static const bundledConfig = 'assets/studies/run4health.yaml';
+  static const bundledExample = 'bundled:run4health';
 
   HubSettings settings = const HubSettings();
   StudyConfig? config;
@@ -69,7 +72,19 @@ class HubController extends ChangeNotifier {
   CheckedRoot root = CheckedRoot.local;
 
   /// Text of the configuration in use, to show where it came from.
-  String configSource = bundledConfig;
+  String configSource = '';
+
+  /// No study chosen on this computer yet: the app asks for one.
+  bool get needsStudy => settings.studyConfigPath.trim().isEmpty;
+
+  /// The configuration in use is the example bundled with the app.
+  bool get usingBundled => settings.studyConfigPath.trim().startsWith('bundled:');
+
+  static String _assetOf(String marker) => 'assets/studies/${marker.substring('bundled:'.length)}.yaml';
+
+  /// Uses the study file at [path] (or [bundledExample]) on this computer.
+  Future<void> chooseStudy(String path) =>
+      applySettings(HubSettings.fromMap({...settings.toMap(), 'study_config_path': path}));
 
   Future<void> init() async {
     settings = await HubSettings.load();
@@ -91,8 +106,13 @@ class HubController extends ChangeNotifier {
       final path = settings.studyConfigPath.trim();
       final String text;
       if (path.isEmpty) {
-        text = await rootBundle.loadString(bundledConfig);
-        configSource = 'bundled with the app (RUN4HEALTH)';
+        config = null;
+        configSource = '';
+        notifyListeners();
+        return;
+      } else if (usingBundled) {
+        text = await rootBundle.loadString(_assetOf(path));
+        configSource = 'example bundled with the app';
       } else {
         text = await File(path).readAsString();
         configSource = path;
@@ -135,17 +155,18 @@ class HubController extends ChangeNotifier {
   /// The text of the study configuration in use.
   Future<String> studyText() async {
     final path = settings.studyConfigPath.trim();
-    return path.isEmpty ? rootBundle.loadString(bundledConfig) : File(path).readAsString();
+    if (path.isEmpty) return rootBundle.loadString(bundledConfig);
+    return usingBundled ? rootBundle.loadString(_assetOf(path)) : File(path).readAsString();
   }
 
   /// Where "Study setup" saves the configuration the first time: a
   /// study_hub folder beside the server's data folder, so every laboratory
   /// computer can use it; Documents when the server does not answer.
-  Future<String> suggestedStudyPath() async {
+  Future<String> suggestedStudyPath({String? study, String? server}) async {
     final current = settings.studyConfigPath.trim();
-    if (current.isNotEmpty) return current;
-    final name = '${(config?.study ?? 'study').toLowerCase()}.yaml';
-    final server = serverRoot;
+    if (current.isNotEmpty && !usingBundled) return current;
+    final name = '${(study ?? config?.study ?? 'study').toLowerCase()}.yaml';
+    server ??= serverRoot;
     if (server != null && await folderExists(server)) return p.join(p.dirname(server), 'study_hub', name);
     final home = Platform.environment['USERPROFILE'] ?? Platform.environment['HOME'] ?? '.';
     return p.join(home, 'Documents', 'study_hub', 'studies', name);
@@ -187,7 +208,7 @@ class HubController extends ChangeNotifier {
     final name = config?.redcap.dictionary;
     if (name == null || name.trim().isEmpty) return const [];
     final path = settings.studyConfigPath.trim();
-    final text = path.isEmpty
+    final text = path.isEmpty || usingBundled
         ? await rootBundle.loadString('assets/studies/$name')
         : await File(p.isAbsolute(name) ? name : p.join(p.dirname(path), name)).readAsString();
     return dictionaryFromCsv(text);

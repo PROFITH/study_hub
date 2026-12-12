@@ -21,6 +21,10 @@ List<Map<String, String>> sensorLogRows(
     if (n > next) next = n;
   }
 
+  String two(int n) => n.toString().padLeft(2, '0');
+  String stamp(DateTime t) =>
+      '${t.year}-${two(t.month)}-${two(t.day)} ${two(t.hour)}:${two(t.minute)}:${two(t.second)}';
+
   String fmt(num? n) => n == null ? '' : (n == n.roundToDouble() ? n.toInt().toString() : n.toString());
 
   final used = <String>{};
@@ -54,6 +58,10 @@ List<Map<String, String>> sensorLogRows(
       if (log.samplingHzField != null && s.samplingHz != null) log.samplingHzField!: fmt(s.samplingHz),
       if (log.rangeGField != null && s.rangeG != null) log.rangeGField!: fmt(s.rangeG),
       if (file.isNotEmpty) log.fileField: file,
+      if (log.initializedField != null && s.needsInitializing)
+        log.initializedField!: s.initializedAt == null ? '0' : '1',
+      if (log.initializedAtField != null && s.needsInitializing)
+        log.initializedAtField!: s.initializedAt == null ? '' : stamp(s.initializedAt!),
     });
   }
   return rows;

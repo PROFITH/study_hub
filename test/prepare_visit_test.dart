@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:study_hub/study/sensor_log.dart';
+import 'package:study_hub/study/study_config.dart';
 import 'package:study_hub/study/visit_plan.dart';
 import 'package:study_hub/sync/folder_sync.dart';
 
@@ -44,7 +45,10 @@ void main() {
     final dir = Directory.systemTemp.createTempSync('plan');
     addTearDown(() => dir.deleteSync(recursive: true));
     final plan = VisitPlan.build(config, 'R4H001', fl, consent: {'ci': '1', 'ci_video': '1'});
-    plan.slots.firstWhere((s) => s.key == 'free_living/ax6_ankle_l').serial = '6012345';
+    plan.slots.firstWhere((s) => s.key == 'free_living/ax6_ankle_l')
+      ..serial = '6012345'
+      ..initializedAt = DateTime(2026, 12, 12, 11, 20);
+    expect(plan.notInitialized, hasLength(3));
     plan.preparedAt = DateTime(2026, 12, 12, 11, 30);
     final path = VisitPlan.pathFor(p.join(dir.path, 'R4H001'), 'FL');
     await plan.save(path);
@@ -52,11 +56,17 @@ void main() {
     final json = jsonDecode(File(path).readAsStringSync()) as Map;
     expect(json['participant'], 'R4H001');
     expect(json['redcap_event'], 'da_0__visita_inici_arm_1');
-    final serials = await VisitPlan.savedSerials(path);
-    expect(serials['free_living/ax6_ankle_l'], '6012345');
-    expect(serials['free_living/matrix_wnd'], '');
-    expect(await VisitPlan.preparedAtOf(path), DateTime(2026, 12, 12, 11, 30));
-    expect(await VisitPlan.preparedAtOf(p.join(dir.path, 'none.json')), isNull);
+    final saved = await VisitPlan.savedSlots(path);
+    expect(saved['free_living/ax6_ankle_l']!.serial, '6012345');
+    expect(saved['free_living/ax6_ankle_l']!.initializedAt, DateTime(2026, 12, 12, 11, 20));
+    expect(saved['free_living/matrix_wnd']!.serial, '');
+    expect(saved['free_living/matrix_wnd']!.initializedAt, isNull);
+    final summary = await VisitPlan.summaryOf(path);
+    expect(summary!.preparedAt, DateTime(2026, 12, 12, 11, 30));
+    expect(summary.initialized, 1);
+    expect(summary.toInitialize, 4);
+    expect(summary.allInitialized, isFalse);
+    expect(await VisitPlan.summaryOf(p.join(dir.path, 'none.json')), isNull);
   });
 
   test('sensor log rows: one per unit, codes of the slot, existing rows updated not repeated', () {
@@ -128,5 +138,27 @@ void main() {
     r = await syncFolders(local, server, ['R4H001']);
     expect(r.filesCopied, 1);
     expect(File(p.join(server, 'R4H001', 'D0', 'a.csv')).readAsStringSync(), 'one, longer');
+  });
+
+  test('the initialized mark goes to REDCap only when the study names its fields', () {
+    final plan = VisitPlan.build(config, 'R4H001', d0, consent: {'ci': '1', 'ci_video': '1'});
+    plan.slots.firstWhere((s) => s.key == 'lab/ax6_ankle_l').initializedAt = DateTime(2026, 12, 12, 9, 5, 7);
+    final base = config.sensorLog!;
+    expect(sensorLogRows(config, base, plan).first.containsKey('sl_initialized'), isFalse);
+    final log = SensorLogConfig(
+      instrument: base.instrument,
+      fileField: base.fileField,
+      periodField: base.periodField,
+      periodCodes: base.periodCodes,
+      initializedField: 'sl_initialized',
+      initializedAtField: 'sl_initialized_at',
+    );
+    final rows = sensorLogRows(config, log, plan);
+    final ankle = rows.firstWhere((r) => r['sl_file'] == 'R4H001_D0_ax6_ankle_l.cwa');
+    expect(ankle['sl_initialized'], '1');
+    expect(ankle['sl_initialized_at'], '2026-12-12 09:05:07');
+    final h10 = rows.firstWhere((r) => r['sl_device'] == '5');
+    expect(h10.containsKey('sl_initialized'), isFalse);
+    expect(rows.where((r) => r['sl_initialized'] == '0'), hasLength(7));
   });
 }

@@ -333,7 +333,8 @@ class _HomePageState extends State<HomePage> {
 
   Widget _visitCard(BuildContext context, ParticipantState ps, VisitCheck v) {
     final theme = Theme.of(context);
-    final preparedAt = ps.prepared[v.visit.code];
+    final summary = ps.prepared[v.visit.code];
+    final preparedAt = summary?.preparedAt;
     // A lab visit until LPT ran it; a free-living period until its files are back.
     final canPrepare =
         c.root == CheckedRoot.local && (v.visit.isLab ? !v.lptSessionDone : !(v.folderExists && v.complete));
@@ -364,11 +365,22 @@ class _HomePageState extends State<HomePage> {
             : null,
         childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
         children: [
-          if (preparedAt != null)
+          if (summary != null)
             ListTile(
               dense: true,
-              leading: const Icon(Icons.playlist_add_check, color: Colors.blue),
-              title: Text('Prepared ${_date(preparedAt)} at ${_hhmm(preparedAt)}'),
+              leading: Icon(
+                summary.allInitialized ? Icons.playlist_add_check : Icons.pending_actions,
+                color: summary.allInitialized ? Colors.blue : Colors.orange,
+              ),
+              title: Text('Prepared ${_date(summary.preparedAt)} at ${_hhmm(summary.preparedAt)}'),
+              subtitle: summary.toInitialize == 0
+                  ? null
+                  : Text(
+                      summary.allInitialized
+                          ? 'All ${summary.toInitialize} units initialized'
+                          : '${summary.initialized} of ${summary.toInitialize} units initialized: '
+                                'tick the rest in Edit plan',
+                    ),
             ),
           for (final s in v.slots)
             ListTile(

@@ -87,6 +87,12 @@ sensor_log:
   range_g: sl_range_g
   file: sl_file
   period: {field: sl_period, lab: 1, free_living: 2}
+  # The "Initialized" tick of each unit. Fields not yet in the data
+  # dictionary: uncomment once sl_initialized (yesno) and
+  # sl_initialized_at (datetime_seconds_ymd) exist in sensor_log. Until
+  # then the tick is kept in the plan file (study_hub_D0.json) only.
+  # initialized: sl_initialized
+  # initialized_at: sl_initialized_at
 
 # Sampling rate and range of each slot are those of the LPT protocol; they
 # go to the visit plan the technician follows when programming the devices.

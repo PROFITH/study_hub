@@ -39,6 +39,10 @@ class _PrepareVisitDialogState extends State<_PrepareVisitDialog> {
     for (final s in widget.plan.slots)
       if (!s.writtenByLpt) s.key: TextEditingController(text: s.serial),
   };
+  late final Map<String, DateTime?> _initialized = {
+    for (final s in widget.plan.slots)
+      if (s.needsInitializing) s.key: s.initializedAt,
+  };
   bool _saving = false;
   String? _error;
 
@@ -54,6 +58,7 @@ class _PrepareVisitDialogState extends State<_PrepareVisitDialog> {
     for (final s in widget.plan.slots) {
       final c = _serials[s.key];
       if (c != null) s.serial = c.text.trim();
+      if (s.needsInitializing) s.initializedAt = _initialized[s.key];
     }
     setState(() {
       _saving = true;
@@ -80,6 +85,10 @@ class _PrepareVisitDialogState extends State<_PrepareVisitDialog> {
     if (s.samplingHz != null) '${_num(s.samplingHz!)} Hz',
     if (s.rangeG != null) '±${_num(s.rangeG!)} g',
   ].join(' · ');
+
+  static String _stamp(DateTime t) =>
+      '${t.day.toString().padLeft(2, '0')}/${t.month.toString().padLeft(2, '0')} '
+      '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
 
   static String _num(num n) => n == n.roundToDouble() ? n.toInt().toString() : n.toString();
 
@@ -142,7 +151,25 @@ class _PrepareVisitDialogState extends State<_PrepareVisitDialog> {
                             isDense: true,
                             border: OutlineInputBorder(),
                           ),
-                          onChanged: (_) => setState(() {}),
+                          // Another unit is not the one that was initialized.
+                          onChanged: (_) => setState(() => _initialized[s.key] = null),
+                        ),
+                ),
+                SizedBox(
+                  width: 150,
+                  child: s.writtenByLpt
+                      ? const SizedBox.shrink()
+                      : CheckboxListTile(
+                          dense: true,
+                          contentPadding: const EdgeInsets.only(left: 8),
+                          controlAffinity: ListTileControlAffinity.leading,
+                          title: const Text('Initialized'),
+                          subtitle: _initialized[s.key] == null ? null : Text(_stamp(_initialized[s.key]!)),
+                          value: _initialized[s.key] != null,
+                          // Only a unit with its serial number can be marked.
+                          onChanged: _saving || (_serials[s.key]?.text.trim() ?? '').isEmpty
+                              ? null
+                              : (v) => setState(() => _initialized[s.key] = v == true ? DateTime.now() : null),
                         ),
                 ),
               ],
@@ -151,11 +178,16 @@ class _PrepareVisitDialogState extends State<_PrepareVisitDialog> {
       ],
     );
 
+    final toInitialize = [
+      for (final s in plan.slots)
+        if (s.needsInitializing) s,
+    ];
+    final initialized = toInitialize.where((s) => _initialized[s.key] != null).length;
     final video = plan.consent['ci_video'];
     return AlertDialog(
       title: Text('Prepare ${widget.visit.label} · ${plan.participant}'),
       content: SizedBox(
-        width: 760,
+        width: 900,
         child: SingleChildScrollView(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -179,6 +211,11 @@ class _PrepareVisitDialogState extends State<_PrepareVisitDialog> {
                 missing.isEmpty
                     ? 'Every unit has its serial number.'
                     : '${missing.length} without serial number: it can be saved and completed later.',
+                style: theme.textTheme.bodySmall,
+              ),
+              Text(
+                '$initialized of ${toInitialize.length} units initialized (OmGui, Matrix app, SENS app). '
+                'Tick each one once it is programmed with these settings.',
                 style: theme.textTheme.bodySmall,
               ),
               if (_error != null)

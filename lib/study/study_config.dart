@@ -93,6 +93,10 @@ class SensorLogConfig {
   /// Period (`lab`, `free_living`) → code.
   final Map<String, String> periodCodes;
 
+  /// Optional: yes/no field for "unit set up", and when it was.
+  final String? initializedField;
+  final String? initializedAtField;
+
   const SensorLogConfig({
     required this.instrument,
     required this.fileField,
@@ -101,6 +105,8 @@ class SensorLogConfig {
     this.rangeGField,
     this.periodField,
     this.periodCodes = const {},
+    this.initializedField,
+    this.initializedAtField,
   });
 }
 
@@ -327,6 +333,8 @@ class StudyConfig {
         serialField: logMap['serial']?.toString(),
         samplingHzField: logMap['sampling_hz']?.toString(),
         rangeGField: logMap['range_g']?.toString(),
+        initializedField: logMap['initialized']?.toString(),
+        initializedAtField: logMap['initialized_at']?.toString(),
         periodField: period is YamlMap ? period['field']?.toString() : null,
         periodCodes: period is YamlMap
             ? {

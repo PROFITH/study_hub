@@ -23,6 +23,11 @@ class PlannedSlot {
   final List<String> expectedFiles;
   final bool writtenByLpt;
 
+  /// When the technician marked the unit as set up (OmGui, the Matrix or
+  /// SENS app) with this plan; null while it is not. LPT units are
+  /// connected during the session and are never marked.
+  DateTime? initializedAt;
+
   PlannedSlot({
     required this.slot,
     required this.device,
@@ -34,7 +39,11 @@ class PlannedSlot {
     this.rangeG,
     this.expectedFiles = const [],
     this.writtenByLpt = false,
+    this.initializedAt,
   });
+
+  /// A unit the technician sets up before the visit (not an LPT one).
+  bool get needsInitializing => !writtenByLpt;
 
   /// A key that tells apart the same slot in the lab and in free living.
   String get key => '$period/$slot';
@@ -50,6 +59,8 @@ class PlannedSlot {
     if (rangeG != null) 'range_g': rangeG,
     'expected_files': expectedFiles,
     if (writtenByLpt) 'written_by': 'lpt',
+    if (!writtenByLpt) 'initialized': initializedAt != null,
+    if (initializedAt != null) 'initialized_at': initializedAt!.toIso8601String(),
   };
 }
 
@@ -136,6 +147,12 @@ class VisitPlan {
       if (!s.writtenByLpt && s.serial.trim().isEmpty) s,
   ];
 
+  /// Units still to be set up.
+  List<PlannedSlot> get notInitialized => [
+    for (final s in slots)
+      if (s.needsInitializing && s.initializedAt == null) s,
+  ];
+
   Map<String, Object?> toJson() => {
     'schema_version': schemaVersion,
     'study': study,
@@ -157,32 +174,60 @@ class VisitPlan {
     await tmp.rename(path);
   }
 
-  /// The serial numbers of a saved plan by slot key, or empty when there
-  /// is none: a new plan starts from them.
-  static Future<Map<String, String>> savedSerials(String path) async {
-    try {
-      final data = jsonDecode(await File(path).readAsString());
-      if (data is! Map) return const {};
-      return {
-        for (final s in data['slots'] as List? ?? const [])
-          if (s is Map) '${s['period']}/${s['slot']}': s['serial']?.toString() ?? '',
-      };
-    } on FileSystemException {
-      return const {};
-    } on FormatException {
-      return const {};
-    }
+  /// What a saved plan says of each unit (serial number, when it was set
+  /// up), by slot key; empty when there is none. A new plan starts from it.
+  static Future<Map<String, SavedSlot>> savedSlots(String path) async {
+    final data = await _read(path);
+    if (data == null) return const {};
+    return {
+      for (final s in data['slots'] as List? ?? const [])
+        if (s is Map)
+          '${s['period']}/${s['slot']}': SavedSlot(
+            s['serial']?.toString() ?? '',
+            DateTime.tryParse(s['initialized_at']?.toString() ?? ''),
+          ),
+    };
   }
 
-  /// When a saved plan was prepared, or null when there is none.
-  static Future<DateTime?> preparedAtOf(String path) async {
+  /// When a saved plan was prepared and how many of its units are set up;
+  /// null when there is none.
+  static Future<PlanSummary?> summaryOf(String path) async {
+    final data = await _read(path);
+    final at = DateTime.tryParse(data?['prepared_at']?.toString() ?? '');
+    if (data == null || at == null) return null;
+    var toInitialize = 0;
+    var initialized = 0;
+    for (final s in data['slots'] as List? ?? const []) {
+      if (s is! Map || s['written_by'] == 'lpt') continue;
+      toInitialize++;
+      if (s['initialized_at'] != null) initialized++;
+    }
+    return PlanSummary(at, initialized: initialized, toInitialize: toInitialize);
+  }
+
+  static Future<Map?> _read(String path) async {
     try {
       final data = jsonDecode(await File(path).readAsString());
-      return data is Map ? DateTime.tryParse(data['prepared_at']?.toString() ?? '') : null;
+      return data is Map ? data : null;
     } on FileSystemException {
       return null;
     } on FormatException {
       return null;
     }
   }
+}
+
+class SavedSlot {
+  final String serial;
+  final DateTime? initializedAt;
+  const SavedSlot(this.serial, this.initializedAt);
+}
+
+class PlanSummary {
+  final DateTime preparedAt;
+  final int initialized;
+  final int toInitialize;
+  const PlanSummary(this.preparedAt, {this.initialized = 0, this.toInitialize = 0});
+
+  bool get allInitialized => initialized >= toInitialize;
 }

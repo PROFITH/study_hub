@@ -24,8 +24,8 @@ class ParticipantState {
   final Phase phase;
 
   /// Visits and free-living periods with a saved plan: code → when it was
-  /// prepared.
-  final Map<String, DateTime> prepared;
+  /// prepared and how many units are set up.
+  final Map<String, PlanSummary> prepared;
 
   const ParticipantState({
     required this.recordId,
@@ -224,11 +224,12 @@ class HubController extends ChangeNotifier {
   Future<VisitPlan> planFor(ParticipantState participant, VisitConfig visit) async {
     final cfg = config!;
     final plan = VisitPlan.build(cfg, participant.recordId, visit, consent: participant.redcap?.fields ?? const {});
-    final saved = await VisitPlan.savedSerials(
+    final saved = await VisitPlan.savedSlots(
       VisitPlan.pathFor(p.join(sessionsRoot, cfg.participantFolderName(participant.recordId)), visit.code),
     );
     for (final s in plan.slots) {
-      s.serial = saved[s.key] ?? '';
+      s.serial = saved[s.key]?.serial ?? '';
+      s.initializedAt = saved[s.key]?.initializedAt;
     }
     return plan;
   }
@@ -248,7 +249,8 @@ class HubController extends ChangeNotifier {
     try {
       final log = cfg.sensorLog;
       if (log != null && settings.redcapToken.trim().isNotEmpty) {
-        final event = cfg.visits.firstWhere((v) => v.code == plan.visit).redcapEvent;
+        // A free-living plan goes to the event of the visit that hands it out.
+        final event = plan.redcapEvent;
         final client = _client();
         try {
           final existing = await client.repeatingRows(
@@ -342,10 +344,10 @@ class HubController extends ChangeNotifier {
           ? <VisitCheck>[]
           : await checker.checkParticipant(rootPath, id, consent: rec?.fields ?? const {});
       final consented = rec == null ? true : rec.field(cfg.redcap.consentField) == '1';
-      final prepared = <String, DateTime>{};
+      final prepared = <String, PlanSummary>{};
       if (rootPath != null && rootReachable) {
         for (final v in cfg.visits) {
-          final at = await VisitPlan.preparedAtOf(
+          final at = await VisitPlan.summaryOf(
             VisitPlan.pathFor(p.join(rootPath, cfg.participantFolderName(id)), v.code),
           );
           if (at != null) prepared[v.code] = at;

@@ -31,6 +31,8 @@ class _ChooseStudyViewState extends State<ChooseStudyView> {
     super.dispose();
   }
 
+  String? _recentError;
+
   Future<void> _open() async {
     final path = _path.text.trim().replaceAll('"', '');
     if (path.isEmpty) return;
@@ -44,6 +46,12 @@ class _ChooseStudyViewState extends State<ChooseStudyView> {
       return;
     }
     await widget.controller.chooseStudy(path);
+  }
+
+  Future<void> _openRecent(String path) async {
+    setState(() => _recentError = null);
+    final error = await widget.controller.chooseStudy(path);
+    if (error != null && mounted) setState(() => _recentError = error);
   }
 
   Future<void> _create() async {
@@ -96,10 +104,45 @@ class _ChooseStudyViewState extends State<ChooseStudyView> {
           shrinkWrap: true,
           padding: const EdgeInsets.all(24),
           children: [
-            Text('Which study does this computer work with?', style: theme.textTheme.headlineSmall),
+            Text('Which study?', style: theme.textTheme.headlineSmall),
             const SizedBox(height: 4),
-            Text('It can be changed later in Settings.', style: theme.textTheme.bodySmall),
+            Text(
+              'Each study keeps its own REDCap token and folders on this computer. '
+              '"Change study" (top right) comes back here.',
+              style: theme.textTheme.bodySmall,
+            ),
             const SizedBox(height: 16),
+            if (widget.controller.recentStudies.isNotEmpty)
+              Card(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+                      child: Text('Studies on this computer', style: theme.textTheme.titleMedium),
+                    ),
+                    for (final r in widget.controller.recentStudies)
+                      ListTile(
+                        leading: const Icon(Icons.description_outlined),
+                        title: Text(r.name.isEmpty ? r.path : r.name),
+                        subtitle: Text(
+                          r.path == HubController.bundledExample ? 'Example bundled with the app' : r.path,
+                        ),
+                        onTap: () => _openRecent(r.path),
+                        trailing: IconButton(
+                          tooltip: 'Remove from this list (the file is not deleted)',
+                          icon: const Icon(Icons.close),
+                          onPressed: () => widget.controller.forgetStudy(r.path),
+                        ),
+                      ),
+                    if (_recentError != null)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                        child: Text(_recentError!, style: TextStyle(color: theme.colorScheme.error)),
+                      ),
+                  ],
+                ),
+              ),
             option(
               Icons.folder_open,
               'Open a study file',
@@ -175,7 +218,7 @@ class _ChooseStudyViewState extends State<ChooseStudyView> {
               'The configuration that comes with the app, to try it out.',
               [
                 OutlinedButton(
-                  onPressed: () => widget.controller.chooseStudy(HubController.bundledExample),
+                  onPressed: () => _openRecent(HubController.bundledExample),
                   child: const Text('Use the example'),
                 ),
               ],

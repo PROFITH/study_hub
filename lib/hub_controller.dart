@@ -82,14 +82,48 @@ class HubController extends ChangeNotifier {
 
   static String _assetOf(String marker) => 'assets/studies/${marker.substring('bundled:'.length)}.yaml';
 
-  /// Uses the study file at [path] (or [bundledExample]) on this computer.
-  Future<void> chooseStudy(String path) =>
-      applySettings(HubSettings.fromMap({...settings.toMap(), 'study_config_path': path}));
+  /// Studies opened on this computer, the last one first.
+  List<RecentStudy> recentStudies = const [];
+
+  /// Opens the study file at [path] (or [bundledExample]) with its own
+  /// settings on this computer. Returns why it could not, and then stays on
+  /// the start screen.
+  Future<String?> chooseStudy(String path) async {
+    settings = await HubSettings.load(studyPath: path);
+    redcapProject = null;
+    await _loadConfig();
+    final cfg = config;
+    if (cfg == null) {
+      final error = configError ?? 'The study could not be opened.';
+      await closeStudy();
+      return error;
+    }
+    recentStudies = await RecentStudy.remember(path, cfg.study);
+    await refresh();
+    return null;
+  }
+
+  /// Back to the start screen.
+  Future<void> closeStudy() async {
+    settings = await HubSettings.load();
+    config = null;
+    configError = null;
+    participants = const [];
+    redcapError = null;
+    redcapProject = null;
+    duplicates = const {};
+    notifyListeners();
+  }
+
+  Future<void> forgetStudy(String path) async {
+    recentStudies = await RecentStudy.forget(path);
+    notifyListeners();
+  }
 
   Future<void> init() async {
     settings = await HubSettings.load();
-    await _loadConfig();
-    await refresh();
+    recentStudies = await RecentStudy.load();
+    notifyListeners();
   }
 
   Future<void> applySettings(HubSettings next) async {
@@ -194,7 +228,10 @@ class HubController extends ChangeNotifier {
       }
     }
     if (settings.studyConfigPath.trim() != path) {
-      await applySettings(HubSettings.fromMap({...settings.toMap(), 'study_config_path': path}));
+      // The new file keeps the REDCap and folder settings of the one it
+      // came from (Study setup's "save as" of the example).
+      await settings.withStudy(path).save();
+      await chooseStudy(path);
     } else {
       await _loadConfig();
       await refresh();

@@ -99,11 +99,14 @@ class _HomePageState extends State<HomePage> {
                 onPressed: c.loading ? null : c.refresh,
                 icon: const Icon(Icons.refresh),
               ),
-              IconButton(
-                tooltip: 'Study setup (administrator)',
-                onPressed: () => openStudySetup(context, c),
-                icon: const Icon(Icons.tune),
-              ),
+              if (!c.needsStudy)
+                IconButton(tooltip: 'Change study', onPressed: c.closeStudy, icon: const Icon(Icons.swap_horiz)),
+              if (!c.needsStudy)
+                IconButton(
+                  tooltip: 'Study setup (administrator)',
+                  onPressed: () => openStudySetup(context, c),
+                  icon: const Icon(Icons.tune),
+                ),
               IconButton(
                 tooltip: 'Check the REDCap dictionary',
                 onPressed: cfg == null || c.settings.redcapToken.trim().isEmpty

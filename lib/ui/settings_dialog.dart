@@ -15,7 +15,6 @@ Future<void> showSettingsDialog(BuildContext context, HubController controller) 
     'lpt_path': TextEditingController(text: s.lptPath),
     'saves_path': TextEditingController(text: s.savesPath),
     'omgui_path': TextEditingController(text: s.omguiPath),
-    'study_config_path': TextEditingController(text: s.studyConfigPath),
   };
   var removeToken = false;
 
@@ -40,6 +39,15 @@ Future<void> showSettingsDialog(BuildContext context, HubController controller) 
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  if (cfg != null)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: Text(
+                        'REDCap and folders are kept for ${cfg.study} only '
+                        '(${s.studyConfigPath}); the programs, for every study.',
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                    ),
                   Text('REDCap', style: Theme.of(context).textTheme.titleSmall),
                   const SizedBox(height: 8),
                   field('redcap_url', 'API address', hint: cfg?.redcap.url),
@@ -70,13 +78,6 @@ Future<void> showSettingsDialog(BuildContext context, HubController controller) 
                   field('lpt_path', 'lab_protocol_timer.exe', hint: 'Empty: where its installer puts it'),
                   field('saves_path', 'SAVES_Studio.exe', hint: 'Empty: where its installer puts it'),
                   field('omgui_path', 'OmGui.exe', hint: 'Empty: where its installer puts it'),
-                  Text('Study', style: Theme.of(context).textTheme.titleSmall),
-                  const SizedBox(height: 8),
-                  field(
-                    'study_config_path',
-                    'Study configuration file (.yaml)',
-                    hint: 'Empty: choose the study at start · bundled:run4health = the example',
-                  ),
                 ],
               ),
             ),
@@ -91,7 +92,7 @@ Future<void> showSettingsDialog(BuildContext context, HubController controller) 
   );
 
   if (saved == true) {
-    final values = {for (final e in fields.entries) e.key: e.value.text.trim()};
+    final values = {for (final e in fields.entries) e.key: e.value.text.trim(), 'study_config_path': s.studyConfigPath};
     final typedToken = values['redcap_token']!;
     values['redcap_token'] = removeToken ? '' : (typedToken.isEmpty ? s.redcapToken : typedToken);
     await controller.applySettings(HubSettings.fromMap(values));

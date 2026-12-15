@@ -347,33 +347,73 @@ class HubController extends ChangeNotifier {
   }
 
   /// Link, access code and state of each survey of [visit] for
-  /// [recordId]. A survey REDCap refuses (not a survey, not in the event)
-  /// comes back with its error; the others still work.
+  /// [recordId].
+  ///
+  /// The surveys come from REDCap: the instruments of the visit's event
+  /// that are enabled as surveys (REDCap gives a link only for those). A
+  /// visit that lists `surveys` in the study file shows only those, and
+  /// then one REDCap refuses comes back with its error.
   Future<List<SurveyInfo>> surveysFor(String recordId, VisitConfig visit) async {
     final cfg = config!;
     final event = visit.redcapEvent ?? cfg.handedOutAt(visit)?.redcapEvent;
     final client = _client();
     try {
-      final status = await client.formStatus(recordId, visit.surveys);
+      final labels = await client.instruments();
+      final fixed = visit.surveys.isNotEmpty;
+      final List<String> candidates;
+      if (fixed) {
+        candidates = visit.surveys;
+      } else {
+        final info = await client.projectInfo();
+        if (info['surveys_enabled']?.toString() == '0') return const [];
+        Set<String>? inEvent;
+        if (event != null && info['is_longitudinal']?.toString() == '1') {
+          inEvent = (await client.formsByEvent())[event] ?? const {};
+        }
+        candidates = [
+          for (final name in labels.keys)
+            if (inEvent == null || inEvent.contains(name))
+              if (name != cfg.sensorLog?.instrument) name,
+        ];
+      }
+      if (candidates.isEmpty) return const [];
+      final status = await client.formStatus(recordId, candidates);
       final byEvent = event == null ? status.values.firstOrNull ?? const {} : status[event] ?? const {};
       final out = <SurveyInfo>[];
-      for (final instrument in visit.surveys) {
+      for (final instrument in candidates) {
         final state = byEvent[instrument] ?? '';
+        final String link;
         try {
-          final link = await client.surveyLink(recordId, instrument, event: event);
-          final code = await client.surveyAccessCode(recordId, instrument, event: event);
-          String? returnCode;
-          if (state == '0') {
-            try {
-              returnCode = await client.surveyReturnCode(recordId, instrument, event: event);
-            } on RedcapError {
-              // Save & Return is off for this survey.
-            }
-          }
-          out.add(SurveyInfo(instrument, state: state, link: link, accessCode: code, returnCode: returnCode));
+          link = await client.surveyLink(recordId, instrument, event: event);
         } on RedcapError catch (e) {
-          out.add(SurveyInfo(instrument, state: state, error: e.message));
+          // Found by looking: an instrument that is not a survey is simply not one.
+          if (fixed) out.add(SurveyInfo(instrument, label: labels[instrument] ?? '', state: state, error: e.message));
+          continue;
         }
+        String? code;
+        String? returnCode;
+        try {
+          code = await client.surveyAccessCode(recordId, instrument, event: event);
+        } on RedcapError {
+          // Older REDCap versions have no access code in the API.
+        }
+        if (state == '0') {
+          try {
+            returnCode = await client.surveyReturnCode(recordId, instrument, event: event);
+          } on RedcapError {
+            // Save & Return is off for this survey.
+          }
+        }
+        out.add(
+          SurveyInfo(
+            instrument,
+            label: labels[instrument] ?? '',
+            state: state,
+            link: link,
+            accessCode: code,
+            returnCode: returnCode,
+          ),
+        );
       }
       return out;
     } finally {
@@ -381,7 +421,11 @@ class HubController extends ChangeNotifier {
     }
   }
 
-  RedcapClient _client() => RedcapClient(url: redcapUrl, token: settings.redcapToken.trim());
+  /// Tests give a client of their own.
+  @visibleForTesting
+  RedcapClient Function()? clientForTests;
+
+  RedcapClient _client() => clientForTests?.call() ?? RedcapClient(url: redcapUrl, token: settings.redcapToken.trim());
 
   /// The fields "New participant" asks, as the REDCap dictionary has them.
   Future<List<RedcapField>> enrolmentFields() async {
@@ -624,6 +668,7 @@ class HubController extends ChangeNotifier {
 /// One survey of a visit for one participant.
 class SurveyInfo {
   final String instrument;
+  final String label;
 
   /// REDCap's `<instrument>_complete`: '' not started, 0 incomplete,
   /// 1 unverified, 2 complete.
@@ -633,7 +678,15 @@ class SurveyInfo {
   final String? returnCode;
   final String? error;
 
-  const SurveyInfo(this.instrument, {this.state = '', this.link, this.accessCode, this.returnCode, this.error});
+  const SurveyInfo(
+    this.instrument, {
+    this.label = '',
+    this.state = '',
+    this.link,
+    this.accessCode,
+    this.returnCode,
+    this.error,
+  });
 
   bool get complete => state == '2';
 

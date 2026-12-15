@@ -58,7 +58,9 @@ class _SurveysDialogState extends State<_SurveysDialog> {
   /// Every pending survey, ready to paste in a message.
   String _message(List<SurveyInfo> surveys) => [
     for (final s in surveys)
-      if (!s.complete && s.link != null) '${s.instrument}: ${s.link}  (access code: ${s.accessCode})',
+      if (!s.complete && s.link != null)
+        '${s.label.isEmpty ? s.instrument : s.label}: ${s.link}'
+            '${s.accessCode == null ? '' : '  (access code: ${s.accessCode})'}',
   ].join('\n');
 
   @override
@@ -77,7 +79,12 @@ class _SurveysDialogState extends State<_SurveysDialog> {
                 children: [
                   Icon(s.complete ? Icons.check_circle : Icons.assignment_outlined, color: color),
                   const SizedBox(width: 8),
-                  Text(s.instrument, style: theme.textTheme.titleSmall),
+                  Flexible(
+                    child: Text(
+                      s.label.isEmpty ? s.instrument : '${s.label} (${s.instrument})',
+                      style: theme.textTheme.titleSmall,
+                    ),
+                  ),
                   const SizedBox(width: 8),
                   Text(s.stateLabel, style: TextStyle(color: color)),
                 ],
@@ -163,6 +170,13 @@ class _SurveysDialogState extends State<_SurveysDialog> {
               const SizedBox(height: 8),
               if (surveys == null && _error == null) const LinearProgressIndicator(),
               if (_error != null) Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
+              if (surveys != null && surveys.isEmpty)
+                Text(
+                  widget.visit.surveys.isEmpty
+                      ? 'REDCap has no survey in this visit\'s event. Enable the forms as surveys in REDCap '
+                            '(Online Designer) and assign them to the event.'
+                      : 'No survey.',
+                ),
               if (surveys != null) ...[for (final s in surveys) row(s)],
             ],
           ),

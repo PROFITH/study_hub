@@ -33,8 +33,7 @@ void main() {
     expect(c.enrolment!.fields, ['ci', 'fecha_ci', 'ci_video', 'ci_api', 'ci_future_use']);
     expect(c.enrolment!.requiredYes, ['ci']);
     expect(c.uses('omgui'), isTrue);
-    expect(c.visits[0].surveys, ['sociodemographics', 'supplements_inventory', 'psqi_sleep_quality']);
-    expect(c.visits[2].surveys, ['app_usability']);
+    expect(c.visits[0].surveys, isEmpty);
     expect(c.visits[1].surveys, isEmpty);
     expect(c.links.single.url, 'https://app.sens.dk');
   });

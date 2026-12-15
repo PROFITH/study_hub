@@ -172,6 +172,16 @@ class RedcapClient {
   Future<String> surveyReturnCode(String record, String instrument, {String? event}) =>
       _postText({'content': 'surveyReturnCode', ..._survey(record, instrument, event)});
 
+  /// The project's instruments in their order: name → label.
+  Future<Map<String, String>> instruments() async {
+    final data = await _post({'content': 'instrument'});
+    return {
+      if (data is List)
+        for (final m in data)
+          if (m is Map) m['instrument_name'].toString(): m['instrument_label']?.toString() ?? '',
+    };
+  }
+
   /// The participant's survey queue, when the project has it on.
   Future<String> surveyQueueLink(String record) => _postText({'content': 'surveyQueueLink', 'record': record});
 

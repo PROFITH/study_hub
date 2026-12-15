@@ -65,8 +65,8 @@ class VisitConfig {
   final String? lptProtocol;
   final List<String> slots;
 
-  /// REDCap instruments (enabled as surveys) the participant fills in at
-  /// this visit: study_hub gives their link, access code and QR.
+  /// Only these surveys at this visit. Empty: every instrument of the
+  /// visit's event that REDCap has enabled as a survey.
   final List<String> surveys;
 
   const VisitConfig({

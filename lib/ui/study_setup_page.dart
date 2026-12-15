@@ -501,7 +501,7 @@ class _StudySetupPageState extends State<StudySetupPage> {
                       _field(['visits', i, 'lpt_protocol'], 'LPT protocol', width: 240),
                       _field(
                         ['visits', i, 'surveys'],
-                        'Surveys (REDCap forms, comma between them)',
+                        'Only these surveys (empty: all of the event in REDCap)',
                         width: 520,
                         initial: () => e.strings(['visits', i, 'surveys']).join(', '),
                         toValue: (t) => _list(t).isEmpty ? null : _list(t),

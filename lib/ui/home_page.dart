@@ -386,11 +386,15 @@ class _HomePageState extends State<HomePage> {
             : null,
         childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
         children: [
-          if (v.visit.surveys.isNotEmpty)
+          if (v.visit.surveys.isNotEmpty || v.visit.redcapEvent != null)
             ListTile(
               dense: true,
               leading: const Icon(Icons.assignment_outlined, color: Colors.indigo),
-              title: Text('Surveys: ${v.visit.surveys.join(', ')}'),
+              title: Text(
+                v.visit.surveys.isNotEmpty
+                    ? 'Surveys: ${v.visit.surveys.join(', ')}'
+                    : 'Surveys: those REDCap has in this visit\'s event',
+              ),
               trailing: OutlinedButton.icon(
                 onPressed: c.settings.redcapToken.trim().isEmpty
                     ? null

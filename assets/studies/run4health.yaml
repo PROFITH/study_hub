@@ -184,6 +184,9 @@ visits:
     kind: lab
     redcap_event: da_0__visita_inici_arm_1
     lpt_protocol: run4health_base
+    # Surveys the participant fills in (REDCap instruments enabled as
+    # surveys and assigned to this event): link, access code and QR.
+    surveys: [sociodemographics, supplements_inventory, psqi_sleep_quality]
     slots: [matrix_wnd, ax3_wnd, ax3_wd, sens_thigh, ax6_shoe_l, ax6_shoe_r,
             ax6_ankle_l, ax6_ankle_r, polar_h10, verity_arm, cam_room]
 
@@ -201,5 +204,6 @@ visits:
     kind: lab
     redcap_event: da_8__visita_final_arm_1
     lpt_protocol: run4health_day8_base
+    surveys: [app_usability]
     slots: [matrix_wnd, ax3_wnd, ax3_wd, sens_thigh, ax6_shoe_l, ax6_shoe_r,
             ax6_ankle_l, ax6_ankle_r, polar_h10, verity_arm, cam_room]

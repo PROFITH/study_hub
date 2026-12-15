@@ -109,4 +109,53 @@ void main() {
     expect(sent['content'], 'metadata');
     expect((jsonDecode(sent['data']!) as List).last['field_name'], 'sl_initialized');
   });
+
+  test('survey link and access code come as plain text; status by event', () async {
+    final sent = <Map<String, String>>[];
+    final redcap = RedcapClient(
+      url: 'https://redcap.example/api/',
+      token: 'T',
+      client: MockClient((request) async {
+        final f = request.bodyFields;
+        sent.add(f);
+        return switch (f['content']) {
+          'surveyLink' => http.Response('https://redcap.example/surveys/?s=ABC123', 200),
+          'surveyAccessCode' => http.Response('K7XQ2M9P', 200),
+          'surveyReturnCode' => http.Response(jsonEncode({'error': 'Save & Return is not enabled'}), 400),
+          _ => http.Response(
+            jsonEncode([
+              {
+                'redcap_event_name': 'da_0__visita_inici_arm_1',
+                'psqi_sleep_quality_complete': '2',
+                'app_usability_complete': '',
+              },
+              {
+                'redcap_event_name': 'da_8__visita_final_arm_1',
+                'psqi_sleep_quality_complete': '',
+                'app_usability_complete': '0',
+              },
+            ]),
+            200,
+          ),
+        };
+      }),
+    );
+    expect(
+      await redcap.surveyLink('R4H001', 'psqi_sleep_quality', event: 'da_0__visita_inici_arm_1'),
+      'https://redcap.example/surveys/?s=ABC123',
+    );
+    expect(sent.last['instrument'], 'psqi_sleep_quality');
+    expect(sent.last['event'], 'da_0__visita_inici_arm_1');
+    expect(sent.last['record'], 'R4H001');
+    expect(await redcap.surveyAccessCode('R4H001', 'psqi_sleep_quality'), 'K7XQ2M9P');
+    expect(sent.last.containsKey('event'), isFalse);
+    await expectLater(
+      redcap.surveyReturnCode('R4H001', 'psqi_sleep_quality'),
+      throwsA(isA<RedcapError>().having((e) => e.message, 'message', contains('Save & Return'))),
+    );
+    final status = await redcap.formStatus('R4H001', ['psqi_sleep_quality', 'app_usability']);
+    expect(status['da_0__visita_inici_arm_1']!['psqi_sleep_quality'], '2');
+    expect(status['da_8__visita_final_arm_1']!['app_usability'], '0');
+    expect(sent.last['fields[1]'], 'app_usability_complete');
+  });
 }

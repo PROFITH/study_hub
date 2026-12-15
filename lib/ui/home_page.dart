@@ -14,6 +14,7 @@ import 'new_participant_dialog.dart';
 import 'prepare_visit_dialog.dart';
 import 'settings_dialog.dart';
 import 'study_setup_page.dart';
+import 'surveys_dialog.dart';
 
 class HomePage extends StatefulWidget {
   final HubController controller;
@@ -385,6 +386,19 @@ class _HomePageState extends State<HomePage> {
             : null,
         childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
         children: [
+          if (v.visit.surveys.isNotEmpty)
+            ListTile(
+              dense: true,
+              leading: const Icon(Icons.assignment_outlined, color: Colors.indigo),
+              title: Text('Surveys: ${v.visit.surveys.join(', ')}'),
+              trailing: OutlinedButton.icon(
+                onPressed: c.settings.redcapToken.trim().isEmpty
+                    ? null
+                    : () => showSurveysDialog(context, c, ps.recordId, v.visit),
+                icon: const Icon(Icons.qr_code),
+                label: const Text('Links and codes'),
+              ),
+            ),
           if (summary != null)
             ListTile(
               dense: true,

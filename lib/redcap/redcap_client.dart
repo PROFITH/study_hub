@@ -126,6 +126,79 @@ class RedcapClient {
     ];
   }
 
+  /// Calls that answer plain text (survey links and codes), not JSON.
+  Future<String> _postText(Map<String, String> body) async {
+    if (token.isEmpty) throw const RedcapError('There is no REDCap token on this computer (Settings).');
+    final http.Response response;
+    try {
+      response = await _http
+          .post(Uri.parse(url), body: {'token': token, 'returnFormat': 'json', ...body})
+          .timeout(timeout);
+    } on TimeoutException {
+      throw RedcapError('REDCap did not answer in ${timeout.inSeconds} s ($url).');
+    } on Exception catch (e) {
+      throw RedcapError('Could not connect to REDCap ($url): $e');
+    }
+    final text = utf8.decode(response.bodyBytes).trim();
+    if (response.statusCode != 200) {
+      String? error;
+      try {
+        final d = jsonDecode(text);
+        if (d is Map) error = d['error']?.toString();
+      } on FormatException {
+        error = text.isEmpty ? null : text;
+      }
+      throw RedcapError(error ?? 'REDCap returned HTTP ${response.statusCode}.');
+    }
+    return text;
+  }
+
+  Map<String, String> _survey(String record, String instrument, String? event) => {
+    'record': record,
+    'instrument': instrument,
+    if (event != null && event.isNotEmpty) 'event': event,
+  };
+
+  /// The participant's own link to [instrument] (in [event]).
+  Future<String> surveyLink(String record, String instrument, {String? event}) =>
+      _postText({'content': 'surveyLink', ..._survey(record, instrument, event)});
+
+  /// The code REDCap shows with the link: typed on the survey page instead
+  /// of following the link.
+  Future<String> surveyAccessCode(String record, String instrument, {String? event}) =>
+      _postText({'content': 'surveyAccessCode', ..._survey(record, instrument, event)});
+
+  /// The code to continue a survey left half done (Save & Return).
+  Future<String> surveyReturnCode(String record, String instrument, {String? event}) =>
+      _postText({'content': 'surveyReturnCode', ..._survey(record, instrument, event)});
+
+  /// The participant's survey queue, when the project has it on.
+  Future<String> surveyQueueLink(String record) => _postText({'content': 'surveyQueueLink', 'record': record});
+
+  /// `<instrument>_complete` of [record] by event: '' not started,
+  /// 0 incomplete, 1 unverified, 2 complete.
+  Future<Map<String, Map<String, String>>> formStatus(String record, List<String> instruments) async {
+    final data = await _post({
+      'content': 'record',
+      'type': 'flat',
+      'records[0]': record,
+      for (var i = 0; i < instruments.length; i++) 'fields[$i]': '${instruments[i]}_complete',
+    });
+    final out = <String, Map<String, String>>{};
+    if (data is List) {
+      for (final row in data) {
+        if (row is! Map) continue;
+        final event = row['redcap_event_name']?.toString() ?? '';
+        final m = out.putIfAbsent(event, () => {});
+        for (final i in instruments) {
+          final v = row['${i}_complete']?.toString() ?? '';
+          if (v.isNotEmpty && (m[i] ?? '').isEmpty) m[i] = v;
+        }
+      }
+    }
+    return out;
+  }
+
   /// Replaces the project's whole data dictionary with [rows] (REDCap's
   /// API has no other way). Only for a project in development; give it the
   /// current dictionary with the new fields added. Returns how many fields

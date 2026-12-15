@@ -499,6 +499,13 @@ class _StudySetupPageState extends State<StudySetupPage> {
                       _field(['visits', i, 'folder'], 'Folder (empty: the code)', width: 200),
                       _field(['visits', i, 'redcap_event'], 'REDCap event', width: 280),
                       _field(['visits', i, 'lpt_protocol'], 'LPT protocol', width: 240),
+                      _field(
+                        ['visits', i, 'surveys'],
+                        'Surveys (REDCap forms, comma between them)',
+                        width: 520,
+                        initial: () => e.strings(['visits', i, 'surveys']).join(', '),
+                        toValue: (t) => _list(t).isEmpty ? null : _list(t),
+                      ),
                     ],
                   ),
                   Text('Slots', style: theme.textTheme.bodySmall),

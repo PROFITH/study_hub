@@ -346,6 +346,41 @@ class HubController extends ChangeNotifier {
     }
   }
 
+  /// Link, access code and state of each survey of [visit] for
+  /// [recordId]. A survey REDCap refuses (not a survey, not in the event)
+  /// comes back with its error; the others still work.
+  Future<List<SurveyInfo>> surveysFor(String recordId, VisitConfig visit) async {
+    final cfg = config!;
+    final event = visit.redcapEvent ?? cfg.handedOutAt(visit)?.redcapEvent;
+    final client = _client();
+    try {
+      final status = await client.formStatus(recordId, visit.surveys);
+      final byEvent = event == null ? status.values.firstOrNull ?? const {} : status[event] ?? const {};
+      final out = <SurveyInfo>[];
+      for (final instrument in visit.surveys) {
+        final state = byEvent[instrument] ?? '';
+        try {
+          final link = await client.surveyLink(recordId, instrument, event: event);
+          final code = await client.surveyAccessCode(recordId, instrument, event: event);
+          String? returnCode;
+          if (state == '0') {
+            try {
+              returnCode = await client.surveyReturnCode(recordId, instrument, event: event);
+            } on RedcapError {
+              // Save & Return is off for this survey.
+            }
+          }
+          out.add(SurveyInfo(instrument, state: state, link: link, accessCode: code, returnCode: returnCode));
+        } on RedcapError catch (e) {
+          out.add(SurveyInfo(instrument, state: state, error: e.message));
+        }
+      }
+      return out;
+    } finally {
+      client.close();
+    }
+  }
+
   RedcapClient _client() => RedcapClient(url: redcapUrl, token: settings.redcapToken.trim());
 
   /// The fields "New participant" asks, as the REDCap dictionary has them.
@@ -584,4 +619,28 @@ class HubController extends ChangeNotifier {
     loading = false;
     notifyListeners();
   }
+}
+
+/// One survey of a visit for one participant.
+class SurveyInfo {
+  final String instrument;
+
+  /// REDCap's `<instrument>_complete`: '' not started, 0 incomplete,
+  /// 1 unverified, 2 complete.
+  final String state;
+  final String? link;
+  final String? accessCode;
+  final String? returnCode;
+  final String? error;
+
+  const SurveyInfo(this.instrument, {this.state = '', this.link, this.accessCode, this.returnCode, this.error});
+
+  bool get complete => state == '2';
+
+  String get stateLabel => switch (state) {
+    '2' => 'Complete',
+    '1' => 'Unverified',
+    '0' => 'Started, not finished',
+    _ => 'Not started',
+  };
 }

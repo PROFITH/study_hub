@@ -65,6 +65,10 @@ class VisitConfig {
   final String? lptProtocol;
   final List<String> slots;
 
+  /// REDCap instruments (enabled as surveys) the participant fills in at
+  /// this visit: study_hub gives their link, access code and QR.
+  final List<String> surveys;
+
   const VisitConfig({
     required this.code,
     required this.label,
@@ -73,6 +77,7 @@ class VisitConfig {
     required this.slots,
     this.redcapEvent,
     this.lptProtocol,
+    this.surveys = const [],
   });
 
   bool get isLab => kind == VisitKind.lab;
@@ -427,6 +432,7 @@ class StudyConfig {
           redcapEvent: v['redcap_event']?.toString(),
           lptProtocol: v['lpt_protocol']?.toString(),
           slots: visitSlots,
+          surveys: strings(v['surveys']),
         ),
       );
     }

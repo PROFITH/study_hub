@@ -6,6 +6,7 @@ import '../hub_controller.dart';
 import '../launch/launcher.dart';
 import '../redcap/redcap_client.dart';
 import '../study/study_config.dart';
+import 'survey_link_dialog.dart';
 
 /// The surveys of a visit for one participant: state, link, access code and
 /// QR, as REDCap gives them. study_hub sends nothing: the technician shows
@@ -47,6 +48,19 @@ class _SurveysDialogState extends State<_SurveysDialog> {
       if (mounted) setState(() => _surveys = s);
     } on RedcapError catch (e) {
       if (mounted) setState(() => _error = e.message);
+    }
+  }
+
+  /// One link to every survey that is the participant's turn, when the
+  /// project has the survey queue on.
+  Future<void> _showQueue() async {
+    try {
+      final link = await widget.controller.surveyQueueLink(widget.recordId);
+      if (!mounted) return;
+      setState(() => _error = null);
+      await showSurveyLinkDialog(context, title: 'Survey queue · ${widget.recordId}', link: link);
+    } on RedcapError catch (e) {
+      if (mounted) setState(() => _error = '${e.message} (is the survey queue on in REDCap?)');
     }
   }
 
@@ -189,6 +203,8 @@ class _SurveysDialogState extends State<_SurveysDialog> {
             icon: const Icon(Icons.content_copy),
             label: const Text('Copy all pending'),
           ),
+        if (surveys != null && surveys.isNotEmpty)
+          TextButton.icon(onPressed: _showQueue, icon: const Icon(Icons.queue), label: const Text('All in one link')),
         TextButton(onPressed: _load, child: const Text('Check again')),
         TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close')),
       ],

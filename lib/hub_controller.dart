@@ -12,6 +12,7 @@ import 'redcap/redcap_field.dart';
 import 'settings/settings_store.dart';
 import 'study/file_check.dart';
 import 'study/phase.dart';
+import 'study/phone_devices.dart';
 import 'study/sensor_log.dart';
 import 'study/study_config.dart';
 import 'study/visit_plan.dart';
@@ -289,6 +290,11 @@ class HubController extends ChangeNotifier {
         wanted: wantedFields(cfg, builtIn: builtIn, studyOwn: own, added: added),
         formsByEvent: formsByEvent,
         repeating: repeating,
+        surveysEnabled: switch (info['surveys_enabled']?.toString()) {
+          '1' => true,
+          '0' => false,
+          _ => null,
+        },
         notes: notes,
       );
     } finally {
@@ -356,7 +362,7 @@ class HubController extends ChangeNotifier {
   /// then one REDCap refuses comes back with its error.
   Future<List<SurveyInfo>> surveysFor(String recordId, VisitConfig visit) async {
     final cfg = config!;
-    final event = visit.redcapEvent ?? cfg.handedOutAt(visit)?.redcapEvent;
+    final event = cfg.eventOf(visit);
     final client = _client();
     try {
       final labels = await client.instruments();
@@ -374,7 +380,8 @@ class HubController extends ChangeNotifier {
         candidates = [
           for (final name in labels.keys)
             if (inEvent == null || inEvent.contains(name))
-              if (name != cfg.sensorLog?.instrument) name,
+              // The consent has its own button; it is not one more questionnaire.
+              if (name != cfg.sensorLog?.instrument && name != cfg.enrolment?.digitalConsentInstrument) name,
         ];
       }
       if (candidates.isEmpty) return const [];
@@ -472,6 +479,27 @@ class HubController extends ChangeNotifier {
       }
     }
     await refresh();
+  }
+
+  /// The link to the participant's survey queue.
+  Future<String> surveyQueueLink(String participant) async {
+    final client = _client();
+    try {
+      return await client.surveyQueueLink(participant);
+    } finally {
+      client.close();
+    }
+  }
+
+  /// The link to the consent survey (REDCap e-Consent) of [participant].
+  Future<String> consentLink(String participant) async {
+    final enrolment = config!.enrolment!;
+    final client = _client();
+    try {
+      return await client.surveyLink(participant, enrolment.digitalConsentInstrument!, event: enrolment.event);
+    } finally {
+      client.close();
+    }
   }
 
   bool syncing = false;
@@ -583,6 +611,20 @@ class HubController extends ChangeNotifier {
           }
         } finally {
           client.close();
+        }
+      }
+      // The units the participant takes home, for the phone app: written
+      // now so the app can be set up before the laboratory session ends.
+      final phone = cfg.phoneDevices;
+      if (phone != null && settings.redcapToken.trim().isNotEmpty) {
+        final row = phoneDevicesRow(cfg, phone, plan, event: plan.redcapEvent);
+        if (row != null) {
+          final client = _client();
+          try {
+            await client.importRows([row]);
+          } finally {
+            client.close();
+          }
         }
       }
     } finally {

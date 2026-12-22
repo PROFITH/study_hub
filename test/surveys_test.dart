@@ -62,7 +62,8 @@ void main() {
     );
     final d0 = c.config!.visits.first;
     final surveys = (await tester.runAsync(() => c.surveysFor('R4H001', d0)))!;
-    expect(asked, ['consent_and_inclusion_crit', 'psqi_sleep_quality']);
+    // The consent is a survey too, but it has its own button.
+    expect(asked, ['psqi_sleep_quality']);
     expect(surveys, hasLength(1));
     final s = surveys.single;
     expect(s.label, 'PSQI');

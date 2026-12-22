@@ -6,10 +6,12 @@ import '../redcap/redcap_field.dart';
 
 /// "New participant": proposes the next free participant ID (it can be
 /// changed), asks the enrolment fields of the study (labels and choices from
-/// the REDCap dictionary) and creates the record. Returns the new ID, or
-/// null if nothing was created.
-Future<String?> showNewParticipantDialog(BuildContext context, HubController controller) {
-  return showDialog<String>(
+/// the REDCap dictionary) and creates the record. With a digital consent
+/// (REDCap e-Consent) only the ID is created: the participant answers the
+/// consent survey next. Returns the new ID and whether the consent is
+/// digital, or null if nothing was created.
+Future<(String, bool)?> showNewParticipantDialog(BuildContext context, HubController controller) {
+  return showDialog<(String, bool)>(
     context: context,
     barrierDismissible: false,
     builder: (_) => _NewParticipantDialog(controller: controller),
@@ -28,12 +30,16 @@ class _NewParticipantDialogState extends State<_NewParticipantDialog> {
   List<RedcapField>? _fields;
   String? _error;
   bool _saving = false;
+
+  /// The consent is signed in REDCap (e-Consent), not on paper.
+  bool _digital = false;
   final _values = <String, String>{};
   final _text = <String, TextEditingController>{};
   final _id = TextEditingController();
 
   HubController get c => widget.controller;
   List<String> get _requiredYes => c.config!.enrolment!.requiredYes;
+  bool get _offersDigital => c.config!.enrolment!.hasDigitalConsent;
 
   @override
   void initState() {
@@ -74,6 +80,7 @@ class _NewParticipantDialogState extends State<_NewParticipantDialog> {
     if (c.participants.any((p) => p.recordId.toLowerCase() == cfg.canonicalId(id).toLowerCase())) {
       return '${cfg.canonicalId(id)} already exists.';
     }
+    if (_digital) return null;
     for (final f in _fields!) {
       final v = f.isChoice ? (_values[f.name] ?? '') : _text[f.name]!.text.trim();
       if (_requiredYes.contains(f.name) && v != '1') return '"${f.label}" must be ${f.choices['1'] ?? 'yes'}.';
@@ -89,9 +96,12 @@ class _NewParticipantDialogState extends State<_NewParticipantDialog> {
       setState(() => _error = missing);
       return;
     }
-    final values = <String, String>{
-      for (final f in _fields!) f.name: f.isChoice ? (_values[f.name] ?? '') : _text[f.name]!.text.trim(),
-    }..removeWhere((_, v) => v.isEmpty);
+    // With a digital consent the survey fills these in.
+    final values = _digital
+        ? <String, String>{}
+        : (<String, String>{
+            for (final f in _fields!) f.name: f.isChoice ? (_values[f.name] ?? '') : _text[f.name]!.text.trim(),
+          }..removeWhere((_, v) => v.isEmpty));
     setState(() {
       _saving = true;
       _error = null;
@@ -99,7 +109,7 @@ class _NewParticipantDialogState extends State<_NewParticipantDialog> {
     try {
       final id = c.config!.canonicalId(_id.text);
       await c.createParticipant(id, values);
-      if (mounted) Navigator.pop(context, id);
+      if (mounted) Navigator.pop(context, (id, _digital));
     } on RedcapError catch (e) {
       setState(() {
         _saving = false;
@@ -125,9 +135,31 @@ class _NewParticipantDialogState extends State<_NewParticipantDialog> {
                   children: [
                     Text(
                       'Creates the participant in REDCap${project == null ? '' : ' ($project)'} and their folder. '
-                      'No names or other identifying data go here: the signed consent stays on paper.',
+                      '${_digital ? 'The participant then reads and signs the consent in REDCap (e-Consent); '
+                                'study_hub only reads whether it is signed.' : 'No names or other identifying data go here: the signed consent stays on paper.'}',
                     ),
                     const SizedBox(height: 16),
+                    if (fields != null && _offersDigital)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 14),
+                        child: SegmentedButton<bool>(
+                          segments: const [
+                            ButtonSegment(value: false, label: Text('Signed on paper'), icon: Icon(Icons.description)),
+                            ButtonSegment(
+                              value: true,
+                              label: Text('Digital (REDCap e-Consent)'),
+                              icon: Icon(Icons.draw_outlined),
+                            ),
+                          ],
+                          selected: {_digital},
+                          onSelectionChanged: _saving
+                              ? null
+                              : (s) => setState(() {
+                                  _digital = s.first;
+                                  _error = null;
+                                }),
+                        ),
+                      ),
                     if (fields != null)
                       Padding(
                         padding: const EdgeInsets.only(bottom: 14),
@@ -142,7 +174,7 @@ class _NewParticipantDialogState extends State<_NewParticipantDialog> {
                           onChanged: (_) => setState(() => _error = null),
                         ),
                       ),
-                    if (fields != null)
+                    if (fields != null && !_digital)
                       for (final f in fields) _field(context, f),
                     if (_error != null)
                       Padding(
@@ -160,7 +192,7 @@ class _NewParticipantDialogState extends State<_NewParticipantDialog> {
           icon: _saving
               ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
               : const Icon(Icons.person_add_alt_1),
-          label: const Text('Create in REDCap'),
+          label: Text(_digital ? 'Create and open the consent' : 'Create in REDCap'),
         ),
       ],
     );

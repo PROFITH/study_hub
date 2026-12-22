@@ -28,8 +28,8 @@ class ParticipantRecord {
   String field(String name) => fields[name] ?? '';
 }
 
-/// Talks to the REDCap API. The only call that writes is
-/// [createParticipant], which adds a new record and never changes one.
+/// Talks to the REDCap API. It writes only with [createParticipant], which
+/// adds a new record and never changes one, and [importRows].
 class RedcapClient {
   final String url;
   final String token;
@@ -45,7 +45,9 @@ class RedcapClient {
 
   void close() => _http.close();
 
-  Future<Object?> _post(Map<String, String> body) async {
+  /// Sends [body] and returns REDCap's answer as text. An error status is
+  /// turned into a [RedcapError] with REDCap's own message.
+  Future<String> _postText(Map<String, String> body) async {
     if (token.isEmpty) throw const RedcapError('There is no REDCap token on this computer (Settings).');
     final http.Response response;
     try {
@@ -57,20 +59,45 @@ class RedcapClient {
     } on Exception catch (e) {
       throw RedcapError('Could not connect to REDCap ($url): $e');
     }
-    final Object? decoded;
-    try {
-      decoded = jsonDecode(utf8.decode(response.bodyBytes));
-    } on FormatException {
-      throw RedcapError('REDCap answered something that is not JSON (HTTP ${response.statusCode}).');
-    }
+    final text = utf8.decode(response.bodyBytes).trim();
     if (response.statusCode != 200) {
-      final error = decoded is Map ? decoded['error']?.toString() : null;
+      String? error;
+      try {
+        final decoded = jsonDecode(text);
+        error = decoded is Map ? decoded['error']?.toString() : null;
+      } on FormatException {
+        error = null;
+      }
       if (response.statusCode == 403) {
         throw RedcapError('REDCap refused the token (HTTP 403)${error == null ? '' : ': $error'}.');
       }
       throw RedcapError('REDCap returned HTTP ${response.statusCode}${error == null ? '' : ': $error'}.');
     }
-    return decoded;
+    return text;
+  }
+
+  Future<Object?> _post(Map<String, String> body) async {
+    final text = await _postText(body);
+    try {
+      return jsonDecode(text);
+    } on FormatException {
+      throw const RedcapError('REDCap answered something that is not JSON.');
+    }
+  }
+
+  /// REDCap answers some calls (survey links) with the bare text; anything
+  /// that is not a web address is an error.
+  Future<String> _link(Map<String, String> body, String what) async {
+    final text = await _postText(body);
+    if (text.startsWith('https://') || text.startsWith('http://')) return text;
+    String? error;
+    try {
+      final decoded = jsonDecode(text);
+      error = decoded is Map ? decoded['error']?.toString() : null;
+    } on FormatException {
+      error = null;
+    }
+    throw RedcapError('REDCap gave no $what${error == null ? '' : ': $error'}.');
   }
 
   /// The project title, to show which project the token opens.
@@ -126,33 +153,6 @@ class RedcapClient {
     ];
   }
 
-  /// Calls that answer plain text (survey links and codes), not JSON.
-  Future<String> _postText(Map<String, String> body) async {
-    if (token.isEmpty) throw const RedcapError('There is no REDCap token on this computer (Settings).');
-    final http.Response response;
-    try {
-      response = await _http
-          .post(Uri.parse(url), body: {'token': token, 'returnFormat': 'json', ...body})
-          .timeout(timeout);
-    } on TimeoutException {
-      throw RedcapError('REDCap did not answer in ${timeout.inSeconds} s ($url).');
-    } on Exception catch (e) {
-      throw RedcapError('Could not connect to REDCap ($url): $e');
-    }
-    final text = utf8.decode(response.bodyBytes).trim();
-    if (response.statusCode != 200) {
-      String? error;
-      try {
-        final d = jsonDecode(text);
-        if (d is Map) error = d['error']?.toString();
-      } on FormatException {
-        error = text.isEmpty ? null : text;
-      }
-      throw RedcapError(error ?? 'REDCap returned HTTP ${response.statusCode}.');
-    }
-    return text;
-  }
-
   Map<String, String> _survey(String record, String instrument, String? event) => {
     'record': record,
     'instrument': instrument,
@@ -161,7 +161,7 @@ class RedcapClient {
 
   /// The participant's own link to [instrument] (in [event]).
   Future<String> surveyLink(String record, String instrument, {String? event}) =>
-      _postText({'content': 'surveyLink', ..._survey(record, instrument, event)});
+      _link({'content': 'surveyLink', ..._survey(record, instrument, event)}, 'survey link for $instrument');
 
   /// The code REDCap shows with the link: typed on the survey page instead
   /// of following the link.
@@ -183,7 +183,8 @@ class RedcapClient {
   }
 
   /// The participant's survey queue, when the project has it on.
-  Future<String> surveyQueueLink(String record) => _postText({'content': 'surveyQueueLink', 'record': record});
+  Future<String> surveyQueueLink(String record) =>
+      _link({'content': 'surveyQueueLink', 'record': record}, 'survey queue link');
 
   /// `<instrument>_complete` of [record] by event: '' not started,
   /// 0 incomplete, 1 unverified, 2 complete.

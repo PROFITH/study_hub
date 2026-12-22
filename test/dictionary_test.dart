@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:study_hub/redcap/dictionary.dart';
 import 'package:study_hub/redcap/dictionary_check.dart';
+import 'package:study_hub/study/study_config.dart';
 
 import 'study_config_test.dart' show loadRun4health;
 
@@ -94,17 +95,55 @@ void main() {
       existing: existing,
       wanted: wantedFields(config, builtIn: builtIn, studyOwn: own),
       formsByEvent: {
-        'da_0__visita_inici_arm_1': {'consent_and_inclusion_crit', 'sensor_log'},
+        'da_0__visita_inici_arm_1': {
+          'consent_and_inclusion_crit',
+          'sensor_log',
+          'sociodemographics',
+          'supplements_inventory',
+        },
         'da_8__visita_final_arm_1': {},
       },
       repeating: {
         'da_0__visita_inici_arm_1': {'sensor_log'},
       },
+      surveysEnabled: false,
     );
     expect(check.of(FieldStatus.conflict).single.wanted.name, 'sl_location');
     expect(check.warnings.where((w) => w.contains('sl_location has no choice')), isNotEmpty);
-    expect(check.warnings.where((w) => w.contains('not in the event da_8__visita_final_arm_1')), hasLength(1));
+    expect(
+      check.warnings.where((w) => w.contains('"sensor_log" is not in the event da_8__visita_final_arm_1')),
+      hasLength(1),
+    );
+    expect(
+      check.warnings.where((w) => w.contains('not in the event da_8__visita_final_arm_1 (Day 8 questionnaires)')),
+      isEmpty,
+    );
+    expect(check.warnings.where((w) => w.contains('da_0') && w.contains('questionnaires')), isEmpty);
+    expect(check.warnings.where((w) => w.contains('Surveys are off')), hasLength(1));
+    expect(check.warnings.where((w) => w.contains('e-Consent framework')), hasLength(1));
     expect(check.warnings.where((w) => w.contains('not repeating in da_8__visita_final_arm_1')), hasLength(1));
+  });
+
+  test('a visit that lists its surveys: those out of its event are reported', () {
+    final yaml = File('assets/studies/run4health.yaml')
+        .readAsStringSync()
+        .replaceFirst('lpt_protocol: run4health_day8_base', 'lpt_protocol: x\n    surveys: [app_usability]');
+    final listed = StudyConfig.parse(yaml);
+    expect(listed.visits.last.surveys, ['app_usability']);
+    final check = checkDictionary(
+      listed,
+      projectTitle: 'test',
+      inProduction: false,
+      longitudinal: true,
+      existing: own,
+      wanted: wantedFields(listed, builtIn: builtIn, studyOwn: own),
+      formsByEvent: const {'da_8__visita_final_arm_1': {}},
+    );
+    expect(check.warnings, contains('REDCap has no instrument "app_usability" (Day 8).'));
+    expect(
+      check.warnings,
+      contains('The form "app_usability" is not in the event da_8__visita_final_arm_1 (Day 8 questionnaires).'),
+    );
   });
 
   test('a dictionary to add with bad or repeated names is refused', () {

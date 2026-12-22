@@ -83,6 +83,7 @@ DictionaryCheck checkDictionary(
   required WantedFields wanted,
   Map<String, Set<String>>? formsByEvent,
   Map<String, Set<String>>? repeating,
+  bool? surveysEnabled,
   List<String> notes = const [],
 }) {
   final diffs = compareDictionary(existing, wanted.fields);
@@ -110,7 +111,43 @@ DictionaryCheck checkDictionary(
     }
   }
 
+  final existingForms = {for (final f in existing) f.form};
+  final surveyForms = <String, String>{
+    ?config.enrolment?.digitalConsentInstrument: 'digital consent',
+    for (final v in config.visits)
+      for (final i in v.surveys) i: v.label,
+  };
+  if (surveyForms.isNotEmpty) {
+    if (surveysEnabled == false) {
+      warnings.add(
+        'Surveys are off in this project (Project Setup → Use surveys): the questionnaire links will not work.',
+      );
+    }
+    for (final e in surveyForms.entries) {
+      if (!existingForms.contains(e.key)) warnings.add('REDCap has no instrument "${e.key}" (${e.value}).');
+    }
+    warnings.add(
+      'Each questionnaire (${surveyForms.keys.join(', ')}) must be enabled as a survey in Online Designer; '
+      '${config.enrolment?.hasDigitalConsent ?? false ? 'the consent one also with the e-Consent framework. ' : ''}'
+      'The API cannot check this.',
+    );
+  }
+
   if (longitudinal && formsByEvent != null) {
+    for (final v in config.visits) {
+      final event = config.eventOf(v);
+      if (event == null) continue;
+      for (final i in v.surveys) {
+        if (!(formsByEvent[event] ?? const {}).contains(i)) {
+          warnings.add('The form "$i" is not in the event $event (${v.label} questionnaires).');
+        }
+      }
+    }
+    final consent = config.enrolment?.digitalConsentInstrument;
+    final consentEvent = config.enrolment?.event;
+    if (consent != null && consentEvent != null && !(formsByEvent[consentEvent] ?? const {}).contains(consent)) {
+      warnings.add('The form "$consent" is not in the event $consentEvent (digital consent).');
+    }
     String? formOf(String field) => definition(field)?.form;
     final enrolment = config.enrolment;
     if (enrolment?.event != null) {

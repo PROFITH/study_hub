@@ -53,13 +53,29 @@ redcap:
 
 # "New participant": study_hub proposes the next free ID (it can be changed),
 # checks that REDCap does not have it and fills in these fields. Labels, types and choices come from the REDCap data
-# dictionary, so the form follows REDCap. Consent is signed on paper; only
+# dictionary, so the form follows REDCap. Consent signed on paper: only
 # what it authorises is recorded. No identifying data.
 enrolment:
   event: da_0__visita_inici_arm_1
   fields: [ci, fecha_ci, ci_video, ci_api, ci_future_use]
   # A participant is only created with these set to 1.
   required_yes: [ci]
+  # Digital consent: the instrument, enabled in REDCap as a survey with the
+  # e-Consent framework, that the participant reads and signs on screen. Its
+  # answers fill in the fields above. Remove the line to offer paper only.
+  digital_consent: consent_and_inclusion_crit
+
+# The units the participant takes home, written in onboarding_config when
+# "Prepare Free living" is saved, so healthy_tracker can be set up before
+# the laboratory session ends. LPT writes the same fields when it finishes.
+phone_devices:
+  fields:
+    - [device_1, ref_dispositivo1]
+    - [device_2, device2_ref]
+    - [device_3, device_3_ref]
+    - [device_4, device_4_ref]
+  reference: '{device} · nº {serial} · {slot}'
+  also_set: {enable_non_wear: 1}
 
 # What LPT leaves in the folder of every laboratory session.
 lpt_files:
@@ -104,6 +120,7 @@ slots:
   matrix_wnd:
     device: Matrix
     site: non-dominant wrist
+    phone_name: 'Muñeca no dominante'
     redcap: {sl_device: 3, sl_location: 1}
     sampling_hz: 25
     range_g: 8
@@ -125,6 +142,7 @@ slots:
   sens_thigh:
     device: SENS
     site: thigh
+    phone_name: 'Muslo'
     redcap: {sl_device: 4, sl_location: 3}
     sampling_hz: 12.5
     range_g: 2
@@ -146,6 +164,7 @@ slots:
   ax6_ankle_l:
     device: AX6
     site: left ankle
+    phone_name: 'Tobillo, izquierda'
     redcap: {sl_device: 2, sl_location: 11, sl_side: 1}
     sampling_hz: 100
     range_g: 16
@@ -153,6 +172,7 @@ slots:
   ax6_ankle_r:
     device: AX6
     site: right ankle
+    phone_name: 'Tobillo, derecha'
     redcap: {sl_device: 2, sl_location: 11, sl_side: 2}
     sampling_hz: 100
     range_g: 16

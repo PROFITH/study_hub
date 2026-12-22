@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../hub_controller.dart';
 import '../launch/launcher.dart';
+import '../redcap/redcap_client.dart';
 import '../study/file_check.dart';
 import '../study/phase.dart';
 import '../study/study_config.dart';
@@ -13,6 +14,7 @@ import 'new_participant_dialog.dart';
 import 'prepare_visit_dialog.dart';
 import 'settings_dialog.dart';
 import 'study_setup_page.dart';
+import 'survey_link_dialog.dart';
 import 'surveys_dialog.dart';
 
 class HomePage extends StatefulWidget {
@@ -79,10 +81,12 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _newParticipant() async {
-    final id = await showNewParticipantDialog(context, c);
-    if (id == null || !mounted) return;
+    final created = await showNewParticipantDialog(context, c);
+    if (created == null || !mounted) return;
+    final (id, digital) = created;
     setState(() => _selected = id);
     _snack('$id created in REDCap.');
+    if (digital) await _digitalConsent(id);
   }
 
   Future<void> _openFolder(String path) async {
@@ -342,6 +346,17 @@ class _HomePageState extends State<HomePage> {
             const SizedBox(width: 12),
             Chip(avatar: _phaseIcon(ps.phase.kind), label: Text(ps.phase.label)),
             const Spacer(),
+            if (ps.phase.kind == PhaseKind.noConsent &&
+                ps.redcap != null &&
+                (cfg.enrolment?.hasDigitalConsent ?? false) &&
+                c.settings.redcapToken.trim().isNotEmpty) ...[
+              FilledButton.icon(
+                onPressed: () => _digitalConsent(ps.recordId),
+                icon: const Icon(Icons.draw_outlined),
+                label: const Text('Digital consent'),
+              ),
+              const SizedBox(width: 8),
+            ],
             OutlinedButton.icon(
               onPressed: () => _openFolder(folder),
               icon: const Icon(Icons.folder_open),
@@ -361,6 +376,24 @@ class _HomePageState extends State<HomePage> {
         for (final check in ps.checks) _visitCard(context, ps, check),
       ],
     );
+  }
+
+  Future<void> _digitalConsent(String id) async {
+    try {
+      final link = await c.consentLink(id);
+      if (!mounted) return;
+      await showSurveyLinkDialog(
+        context,
+        title: 'Consent · $id',
+        link: link,
+        note:
+            'The participant reads and signs the consent in REDCap (e-Consent). '
+            'Once signed, read REDCap again (↻) and the phase changes.',
+      );
+      await c.refresh();
+    } on RedcapError catch (e) {
+      _snack(e.message);
+    }
   }
 
   Future<void> _prepare(ParticipantState ps, VisitCheck v) async {

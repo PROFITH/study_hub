@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 
 import '../hub_controller.dart';
 import '../launch/launcher.dart';
-import '../main.dart' show appVersion;
 import '../study/file_check.dart';
 import '../study/phase.dart';
 import '../study/study_config.dart';
@@ -31,14 +30,27 @@ class _HomePageState extends State<HomePage> {
 
   void _snack(String text) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
 
-  Future<void> _launch(LaunchTarget target, String configured) async {
+  /// Opens LPT on [visit] of [ps] with the participant and the units of the
+  /// plan already in its fields.
+  Future<void> _launchLpt(ParticipantState ps, VisitConfig visit) async {
+    final Map<String, String> environment;
+    try {
+      environment = await (await c.lptLaunchFor(ps, visit)).writeEnvironment();
+    } on FileSystemException catch (e) {
+      _snack('Could not hand the plan to LPT: ${e.osError?.message ?? e.message}');
+      return;
+    }
+    await _launch(LaunchTarget.lpt, c.settings.lptPath, environment: environment);
+  }
+
+  Future<void> _launch(LaunchTarget target, String configured, {Map<String, String>? environment}) async {
     final exe = target.find(configured);
     if (exe == null) {
       _snack('${target.name} was not found on this computer. Set where it is in Settings.');
       return;
     }
     try {
-      await launchApp(exe);
+      await launchApp(exe, environment: environment);
     } on ProcessException catch (e) {
       _snack('Could not open ${target.name}: ${e.message}');
     }
@@ -91,10 +103,6 @@ class _HomePageState extends State<HomePage> {
           appBar: AppBar(
             title: Text('study_hub${cfg == null ? '' : ' · ${cfg.study}'}'),
             actions: [
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                child: Center(child: Text('v$appVersion', style: Theme.of(context).textTheme.bodySmall)),
-              ),
               IconButton(
                 tooltip: 'Read REDCap and the folders again',
                 onPressed: c.loading ? null : c.refresh,
@@ -175,6 +183,9 @@ class _HomePageState extends State<HomePage> {
   }
 
   Widget _launchBar(BuildContext context) {
+    final selected = c.participants.where((p) => p.recordId == _selected).firstOrNull;
+    // With a participant chosen LPT opens on their next visit, filled in.
+    final lptVisit = selected == null ? null : c.nextLptVisit(selected);
     return Padding(
       padding: const EdgeInsets.all(12),
       child: Wrap(
@@ -184,9 +195,14 @@ class _HomePageState extends State<HomePage> {
         children: [
           if (c.config?.uses('lpt') ?? false)
             FilledButton.icon(
-              onPressed: () => _launch(LaunchTarget.lpt, c.settings.lptPath),
+              onPressed: () =>
+                  lptVisit == null ? _launch(LaunchTarget.lpt, c.settings.lptPath) : _launchLpt(selected!, lptVisit),
               icon: const Icon(Icons.timer_outlined),
-              label: const Text('Lab Protocol Timer'),
+              label: Text(
+                lptVisit == null
+                    ? 'Lab Protocol Timer'
+                    : 'Lab Protocol Timer · ${selected!.recordId} ${lptVisit.label}',
+              ),
             ),
           if (c.config?.uses('saves') ?? false)
             FilledButton.tonalIcon(
@@ -401,6 +417,17 @@ class _HomePageState extends State<HomePage> {
                     : () => showSurveysDialog(context, c, ps.recordId, v.visit),
                 icon: const Icon(Icons.qr_code),
                 label: const Text('Links and codes'),
+              ),
+            ),
+          if (v.visit.isLab && !v.lptSessionDone && (c.config?.uses('lpt') ?? false))
+            ListTile(
+              dense: true,
+              leading: const Icon(Icons.timer_outlined, color: Colors.indigo),
+              title: Text('LPT opens with ${ps.recordId}, ${v.visit.label} and the serial numbers of the plan'),
+              trailing: OutlinedButton.icon(
+                onPressed: () => _launchLpt(ps, v.visit),
+                icon: const Icon(Icons.play_arrow),
+                label: const Text('Open in LPT'),
               ),
             ),
           if (summary != null)

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.0 (unreleased)
+
+- LPT opens with nothing to type again: "Open in LPT" on each laboratory visit (and the button at the top, for the next visit of the participant on screen) passes the participant, the visit, the protocol, the sessions folder and the serial number and "Initialized" mark of every unit, those of the laboratory and those taken home. Needs LPT 1.5.9; an older one opens empty, as before. The Polar sensors and the camera are still linked in LPT.
+- The version in use is shown in the bottom left corner of every screen, also when the app runs from the source code (it said "vdev").
+
 ## 0.1.0 (unreleased)
 
 First version.

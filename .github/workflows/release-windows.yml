@@ -101,7 +101,7 @@ jobs:
 
       - run: flutter pub get --enforce-lockfile
       - run: flutter test
-      - run: flutter build windows --release --dart-define=APP_VERSION=${{ steps.version.outputs.version }}
+      - run: flutter build windows --release
 
       # The app opens, draws for 5 s, writes OK and closes with code 0.
       - name: Self-test (opens and closes cleanly)

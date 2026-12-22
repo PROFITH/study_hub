@@ -43,8 +43,14 @@ class LaunchTarget {
 }
 
 /// Opens [exe] as a separate process: closing study_hub leaves it open.
-Future<void> launchApp(String exe, {List<String> arguments = const []}) async {
-  await Process.start(exe, arguments, workingDirectory: p.dirname(exe), mode: ProcessStartMode.detached);
+Future<void> launchApp(String exe, {List<String> arguments = const [], Map<String, String>? environment}) async {
+  await Process.start(
+    exe,
+    arguments,
+    workingDirectory: p.dirname(exe),
+    environment: environment,
+    mode: ProcessStartMode.detached,
+  );
 }
 
 /// Opens [url] in the default browser.

@@ -3,7 +3,7 @@ description: "Measurement session platform: participants, phases, expected files
 publish_to: 'none'
 
 # Windows uses build-name as the product version (shown in the title bar).
-version: 0.1.0+1
+version: 0.2.0+2
 
 environment:
   sdk: ^3.13.7

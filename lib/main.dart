@@ -3,11 +3,9 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
+import 'app_version.dart';
 import 'hub_controller.dart';
 import 'ui/home_page.dart';
-
-/// Set by the release workflow from pubspec.yaml.
-const appVersion = String.fromEnvironment('APP_VERSION', defaultValue: 'dev');
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -41,6 +39,26 @@ class StudyHubApp extends StatelessWidget {
       title: 'study_hub',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF1F5F8B)), useMaterial3: true),
+      builder: (context, child) => Stack(
+        children: [
+          child!,
+          Positioned(
+            left: 8,
+            bottom: 2,
+            child: IgnorePointer(
+              child: Text(
+                'study_hub $appVersion',
+                key: const Key('app_version'),
+                style: TextStyle(
+                  fontSize: 10,
+                  color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.5),
+                  decoration: TextDecoration.none,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
       home: HomePage(controller: controller),
     );
   }

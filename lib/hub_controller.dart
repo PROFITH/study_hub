@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:path/path.dart' as p;
 
+import 'launch/lpt_launch.dart';
 import 'redcap/dictionary.dart';
 import 'redcap/dictionary_check.dart';
 import 'redcap/redcap_client.dart';
@@ -528,6 +529,27 @@ class HubController extends ChangeNotifier {
     }
     return plan;
   }
+
+  /// The laboratory visit LPT would run now for [participant]: the first one
+  /// without its session.
+  VisitConfig? nextLptVisit(ParticipantState participant) {
+    for (final c in participant.checks) {
+      if (c.visit.isLab && !c.lptSessionDone) return c.visit;
+    }
+    return null;
+  }
+
+  /// What LPT gets to open on [visit] of [participant] with nothing to type:
+  /// the plans saved on this computer.
+  Future<LptLaunch> lptLaunchFor(ParticipantState participant, VisitConfig visit) async => LptLaunch(
+    plan: await planFor(participant, visit),
+    visitLabel: visit.label,
+    dataRoot: sessionsRoot,
+    handedOut: [
+      for (final v in config!.visits)
+        if (!v.isLab && config!.handedOutAt(v) == visit) await planFor(participant, v),
+    ],
+  );
 
   /// Saves [plan] in the participant's folder on this computer and, when
   /// the study has a sensor log, one row per unit in REDCap. Returns how many

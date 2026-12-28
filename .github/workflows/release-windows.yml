@@ -1,0 +1,186 @@
+name: Windows build and release
+
+# On a pull request: runs the tests, builds the Windows app, checks that it
+# opens and keeps the installer as an artifact of the run.
+# On a tag v* (or by hand, typing the tag): also publishes the installer and
+# the portable zip as a PRE-RELEASE of that tag. It becomes the latest
+# release only after somebody has tried it on a laboratory computer
+# (promote-release.yml, docs/releasing.md).
+on:
+  pull_request:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag of the pre-release (e.g. v0.1.0), created on this commit; empty: build and test only'
+        required: false
+
+permissions:
+  contents: write
+
+env:
+  # Pinned, as in lab_protocol_timer: Flutter 3.50 broke LPT on the
+  # laboratory computers. Raise it only through a pre-release tried there.
+  FLUTTER_VERSION: 3.47.9
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - run: flutter pub get --enforce-lockfile
+      - run: flutter analyze --no-fatal-infos
+      - run: flutter test
+
+  windows:
+    runs-on: windows-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      # flutter-action unpacks the Flutter SDK with "unzip" when it is not in
+      # the cache, which is the first build of every new branch. The runner
+      # image of 7 December 2026 (Git 2.56.1.windows.2) no longer has unzip:
+      # the cache is per branch, so the first build of a new
+      # branch failed at once (as in lab_protocol_timer).
+      # 7-Zip is part of the image; tar is part of Windows.
+      - name: unzip for flutter-action (the runner image has none)
+        shell: bash
+        run: |
+          if command -v unzip >/dev/null 2>&1; then
+            echo "unzip: $(command -v unzip)"
+            exit 0
+          fi
+          shims="$RUNNER_TEMP/shims"
+          mkdir -p "$shims"
+          cat > "$shims/unzip" <<'EOF'
+          #!/usr/bin/env bash
+          # Stand-in for "unzip [-q] [-o] <zip> -d <folder>", which is all
+          # flutter-action asks for.
+          set -eu
+          archive=""
+          dest="."
+          while [ $# -gt 0 ]; do
+            case "$1" in
+              -d) dest="$2"; shift 2 ;;
+              -*) shift ;;
+              *) archive="$1"; shift ;;
+            esac
+          done
+          [ -n "$archive" ] || { echo "unzip (stand-in): no archive given" >&2; exit 2; }
+          mkdir -p "$dest"
+          if command -v 7z >/dev/null 2>&1; then
+            exec 7z x -y -bso0 -bsp0 "-o$dest" "$archive"
+          fi
+          exec "${SYSTEMROOT:-${WINDIR:-C:/Windows}}/System32/tar.exe" -xf "$archive" -C "$dest"
+          EOF
+          chmod +x "$shims/unzip"
+          (cygpath -w "$shims" 2>/dev/null || echo "$shims") >> "$GITHUB_PATH"
+          echo "No unzip on this runner: stand-in written to $shims"
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - name: Version from pubspec.yaml
+        id: version
+        shell: bash
+        run: |
+          v=$(grep -m1 '^version:' pubspec.yaml | sed 's/version: *//; s/+.*//')
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          flutter --version
+
+      - run: flutter pub get --enforce-lockfile
+      - run: flutter test
+      - run: flutter build windows --release
+
+      # The app opens, draws for 5 s, writes OK and closes with code 0.
+      - name: Self-test (opens and closes cleanly)
+        shell: pwsh
+        run: |
+          $ok = Join-Path $env:RUNNER_TEMP 'study_hub_selftest.txt'
+          $env:STUDY_HUB_SELFTEST = '1'
+          $env:STUDY_HUB_SELFTEST_FILE = $ok
+          $p = Start-Process -FilePath build/windows/x64/runner/Release/study_hub.exe -PassThru
+          if (-not $p.WaitForExit(90000)) { Stop-Process -Id $p.Id -Force; Write-Host '::error::The app did not close by itself'; exit 1 }
+          Write-Host "Exit code: $($p.ExitCode)"
+          if (-not (Test-Path $ok)) { Write-Host '::error::The app did not finish the self-test'; exit 1 }
+          Get-Content $ok
+          if ($p.ExitCode -ne 0) { Write-Host "::error::The app ended with exit code $($p.ExitCode)"; exit 1 }
+
+      - name: Portable zip
+        shell: pwsh
+        run: |
+          Get-ChildItem build/windows/x64/runner/Release -Recurse -Filter *.pdb | Remove-Item
+          Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath "study_hub_${{ steps.version.outputs.version }}_windows.zip"
+
+      - name: Installer (Inno Setup)
+        shell: pwsh
+        run: |
+          if (-not (Get-Command iscc -ErrorAction SilentlyContinue)) {
+            $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+            if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
+            $env:Path += ";${env:ProgramFiles(x86)}\Inno Setup 6"
+          }
+          iscc /DAppVersion=${{ steps.version.outputs.version }} windows/installer/study_hub.iss
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: study_hub_${{ steps.version.outputs.version }}_windows
+          path: |
+            study_hub_*_windows.zip
+            build/installer/*.exe
+          retention-days: 30
+
+  release:
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.tag != '')
+    needs: [test, windows]
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+      VERSION: ${{ needs.windows.outputs.version }}
+    steps:
+      - name: The tag is that of pubspec.yaml and not yet a stable release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          case "$TAG" in
+            "v$VERSION"|"v$VERSION"-*) ;;
+            *) echo "::error::The tag $TAG is not the version of pubspec.yaml ($VERSION)"; exit 1 ;;
+          esac
+          if [ "$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq .prerelease 2>/dev/null)" = "false" ]; then
+            echo "::error::$TAG is already a stable release: raise the version in pubspec.yaml and publish a new tag"
+            exit 1
+          fi
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: study_hub_${{ needs.windows.outputs.version }}_windows
+          path: dist
+
+      - name: Publish as a pre-release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.TAG }}
+          target_commitish: ${{ github.sha }}
+          name: study_hub ${{ env.TAG }}
+          prerelease: true
+          make_latest: 'false'
+          body: |
+            **Pre-release: not yet tried on a laboratory computer.** It becomes the latest release once it has been tried (`docs/releasing.md`).
+
+            See CHANGELOG.md. Install with study_hub_setup_${{ env.VERSION }}.exe, or unzip the portable zip (`_windows.zip`) and run study_hub.exe.
+
+            Built with Flutter ${{ env.FLUTTER_VERSION }}.
+          files: |
+            dist/*.zip
+            dist/build/installer/*.exe

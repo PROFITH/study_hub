@@ -1,0 +1,228 @@
+# RUN4HEALTH configuration for study_hub.
+#
+# What the app expects in each folder comes from here. Slots and file names
+# are those of the v16 protocols (proyecto.yaml of the common device guides)
+# and of the "RUN4HEALTH (base)" protocol of lab_protocol_timer.
+#
+# Placeholders in the patterns:
+#   {participant}  the participant's folder name (R4H001)
+#   {prefix}  study prefix (R4H)
+#   {id}      the participant ID (R4H001)
+#   {visit}   visit code in file names (D0, D8, FL)
+#   {slot}    slot ID (ax6_ankle_l)
+#   *         any text
+
+study: RUN4HEALTH
+id_prefix: R4H
+
+# Programs this study uses: the app only shows their buttons. lpt (Lab
+# Protocol Timer), saves (SAVES Studio), omgui (OmGui, Axivity set-up and
+# download). A study of free living only may use just omgui.
+tools: [lpt, saves, omgui]
+
+# Web pages the study uses, opened in the browser.
+links:
+  - label: SENS web app
+    url: https://app.sens.dk
+
+# Parent folder of the sessions on the laboratory computer; each computer
+# can change it in Settings. %USERPROFILE% is replaced when read.
+# On a Windows with OneDrive the desktop may be somewhere else.
+sessions_root: '%USERPROFILE%\Desktop\RUN4HEALTH\data'
+
+# Server copy. Checked only if the path answers.
+server_root: '\\fisiolab1.ugr.es\run4health\data'
+
+# The participant ID: the same text in REDCap (record_id), the folder and the
+# file names. {n:3} is the number with zeros up to 3 digits: R4H001.
+participant_id: '{prefix}{n:3}'
+
+# Each participant's folder and the start of their files: <sessions_root>\R4H001
+participant_label: '{id}'
+
+redcap:
+  url: 'https://minerva.ugr.es/api/'
+  # Only these fields are read: no identifying data leaves REDCap.
+  fields: [record_id, ci, fecha_ci, ci_video]
+  consent_field: ci
+  consent_date_field: fecha_ci
+  # The study's own fields (consent), in REDCap's dictionary format. With
+  # study_hub's own (sensor_log), "Check REDCap dictionary" adds to the
+  # project the ones it lacks, never changing those it has.
+  dictionary: run4health_fields.csv
+
+# "New participant": study_hub proposes the next free ID (it can be changed),
+# checks that REDCap does not have it and fills in these fields. Labels, types and choices come from the REDCap data
+# dictionary, so the form follows REDCap. Consent signed on paper: only
+# what it authorises is recorded. No identifying data.
+enrolment:
+  event: da_0__visita_inici_arm_1
+  fields: [ci, fecha_ci, ci_video, ci_api, ci_future_use]
+  # A participant is only created with these set to 1.
+  required_yes: [ci]
+  # Digital consent: the instrument, enabled in REDCap as a survey with the
+  # e-Consent framework, that the participant reads and signs on screen. Its
+  # answers fill in the fields above. Remove the line to offer paper only.
+  digital_consent: consent_and_inclusion_crit
+
+# The units the participant takes home, written in onboarding_config when
+# "Prepare Free living" is saved, so healthy_tracker can be set up before
+# the laboratory session ends. LPT writes the same fields when it finishes.
+phone_devices:
+  fields:
+    - [device_1, ref_dispositivo1]
+    - [device_2, device2_ref]
+    - [device_3, device_3_ref]
+    - [device_4, device_4_ref]
+  reference: '{device} · nº {serial} · {slot}'
+  also_set: {enable_non_wear: 1}
+
+# What LPT leaves in the folder of every laboratory session.
+lpt_files:
+  - session_manifest.json
+  - session_state.json
+  - session_events.csv
+  - activity_markers.csv
+  - sync_windows.csv
+
+# Other files of LPT and of the download programs that may be in a folder
+# without being an error. Any other file that matches no slot is flagged as
+# unexpected (usually a download that was not renamed).
+ignore_files:
+  - dispositivos.csv
+  - redcap_records.json
+  - lpt_*
+  - '*.log'
+  - desktop.ini
+  - Thumbs.db
+
+# "Prepare <visit>" writes one row of this repeating instrument per unit, in
+# the visit's event. Each slot's `redcap` holds its own codes (device,
+# location, side); the rest comes from the plan. A row whose file is already
+# there is updated, never repeated.
+sensor_log:
+  instrument: sensor_log
+  serial: sl_serial
+  sampling_hz: sl_fs_hz
+  range_g: sl_range_g
+  file: sl_file
+  period: {field: sl_period, lab: 1, free_living: 2}
+  # The "Initialized" tick of each unit. Fields not yet in the data
+  # dictionary: uncomment once sl_initialized (yesno) and
+  # sl_initialized_at (datetime_seconds_ymd) exist in sensor_log. Until
+  # then the tick is kept in the plan file (study_hub_D0.json) only.
+  # initialized: sl_initialized
+  # initialized_at: sl_initialized_at
+
+# Sampling rate and range of each slot are those of the LPT protocol; they
+# go to the visit plan the technician follows when programming the devices.
+slots:
+  matrix_wnd:
+    device: Matrix
+    site: non-dominant wrist
+    phone_name: 'Muñeca no dominante'
+    redcap: {sl_device: 3, sl_location: 1}
+    sampling_hz: 25
+    range_g: 8
+    files: ['{participant}_{visit}_{slot}.bin']
+  ax3_wnd:
+    device: AX3
+    site: non-dominant wrist
+    redcap: {sl_device: 1, sl_location: 1}
+    sampling_hz: 100
+    range_g: 8
+    files: ['{participant}_{visit}_{slot}.cwa']
+  ax3_wd:
+    device: AX3
+    site: dominant wrist
+    redcap: {sl_device: 1, sl_location: 2}
+    sampling_hz: 100
+    range_g: 8
+    files: ['{participant}_{visit}_{slot}.cwa']
+  sens_thigh:
+    device: SENS
+    site: thigh
+    phone_name: 'Muslo'
+    redcap: {sl_device: 4, sl_location: 3}
+    sampling_hz: 12.5
+    range_g: 2
+    files: ['{participant}_{visit}_{slot}.csv']
+  ax6_shoe_l:
+    device: AX6
+    site: left shoe
+    redcap: {sl_device: 2, sl_location: 6, sl_side: 1}
+    sampling_hz: 100
+    range_g: 16
+    files: ['{participant}_{visit}_{slot}.cwa']
+  ax6_shoe_r:
+    device: AX6
+    site: right shoe
+    redcap: {sl_device: 2, sl_location: 6, sl_side: 2}
+    sampling_hz: 100
+    range_g: 16
+    files: ['{participant}_{visit}_{slot}.cwa']
+  ax6_ankle_l:
+    device: AX6
+    site: left ankle
+    phone_name: 'Tobillo, izquierda'
+    redcap: {sl_device: 2, sl_location: 11, sl_side: 1}
+    sampling_hz: 100
+    range_g: 16
+    files: ['{participant}_{visit}_{slot}.cwa']
+  ax6_ankle_r:
+    device: AX6
+    site: right ankle
+    phone_name: 'Tobillo, derecha'
+    redcap: {sl_device: 2, sl_location: 11, sl_side: 2}
+    sampling_hz: 100
+    range_g: 16
+    files: ['{participant}_{visit}_{slot}.cwa']
+  polar_h10:
+    device: Polar H10
+    site: chest
+    redcap: {sl_device: 5, sl_location: 4}
+    written_by: lpt
+    files: ['polar_*_{slot}_*.csv']
+  verity_arm:
+    device: Polar Verity Sense
+    site: non-dominant upper arm
+    redcap: {sl_device: 6, sl_location: 5, sl_dominance: 2}
+    written_by: lpt
+    files: ['polar_*_{slot}_*.csv']
+  cam_room:
+    device: Camera
+    site: room
+    redcap: {sl_device: 8, sl_location: 8}
+    written_by: lpt
+    files: ['*.mp4']
+    # Without this permission in REDCap no video is expected.
+    requires_consent: ci_video
+
+visits:
+  - code: D0
+    label: Day 0
+    kind: lab
+    redcap_event: da_0__visita_inici_arm_1
+    lpt_protocol: run4health_base
+    # Surveys: study_hub shows every form of this event that REDCap has
+    # enabled as a survey. To show only some, list them:
+    # surveys: [sociodemographics, psqi_sleep_quality]
+    slots: [matrix_wnd, ax3_wnd, ax3_wd, sens_thigh, ax6_shoe_l, ax6_shoe_r,
+            ax6_ankle_l, ax6_ankle_r, polar_h10, verity_arm, cam_room]
+
+  # Free-living units are handed out on Day 0 and downloaded on Day 8. Their
+  # files go to a sibling folder FL (R4H001\FL\R4H001_FL_ax6_ankle_l.cwa), never
+  # inside D8: SAVES loads every sensor file of the session folder and its
+  # subfolders.
+  - code: FL
+    label: Free living
+    kind: free_living
+    slots: [matrix_wnd, sens_thigh, ax6_ankle_l, ax6_ankle_r]
+
+  - code: D8
+    label: Day 8
+    kind: lab
+    redcap_event: da_8__visita_final_arm_1
+    lpt_protocol: run4health_day8_base
+    slots: [matrix_wnd, ax3_wnd, ax3_wd, sens_thigh, ax6_shoe_l, ax6_shoe_r,
+            ax6_ankle_l, ax6_ankle_r, polar_h10, verity_arm, cam_room]

@@ -77,7 +77,9 @@ void main() {
     test('a gyroscope on an AX3 slot or an odd range is refused', () {
       final text = File('assets/studies/run4health.yaml').readAsStringSync();
       expect(
-        () => StudyConfig.parse(text.replaceFirst('    range_g: 8\n', '    range_g: 8\n    gyro_dps: 2000\n')),
+        () => StudyConfig.parse(
+          text.replaceFirst(RegExp(r'    range_g: 8\r?\n'), '    range_g: 8\n    gyro_dps: 2000\n'),
+        ),
         throwsA(isA<StudyConfigError>()),
       );
       expect(

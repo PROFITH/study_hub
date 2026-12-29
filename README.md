@@ -15,6 +15,7 @@ It starts with RUN4HEALTH, then WEARGAP and other studies of the group. Each stu
 - **Shortcuts.** Buttons that open LPT and SAVES Studio (only those the study uses) and the folders.
 - **Surveys.** "Links and codes" on each visit card lists the forms that REDCap has enabled as surveys in that visit's event, says which are complete and gives each link with its access code, as a QR code, in this computer's browser or as text; "All in one link" gives the survey queue. Nothing has to be listed in the study file.
 - **Digital consent (optional).** "New participant" can create only the ID and open the consent survey (REDCap e-Consent); the participant signs on screen and study_hub reads only whether it is signed and what it authorises.
+- **Program Axivity.** Programs the AX3 and AX6 by USB with each slot's preset, the participant's code and the start and stop counted from the appointment: one by one, in batches or all at once, for one or several participants. It checks for recordings not downloaded before erasing and ticks each unit in the plan (`docs/axivity.md`).
 - **Units for the phone app.** Preparing free living also writes the units the participant takes home in `onboarding_config`, so healthy_tracker lists them before LPT finishes the session.
 
 In REDCap it creates participants (only the ID with a digital consent), writes the sensor log of a prepared visit and the free-living units in `onboarding_config`. The unit inventory and assigning units to participants come later. How to set up REDCap for the surveys and the digital consent: `docs/redcap_surveys.md`.
@@ -26,6 +27,7 @@ In REDCap it creates participants (only the ID with a digital consent), writes t
 - `study`, `id_prefix`, `participant_id` (`{prefix}{n:3}`: R4H001), `participant_label` (folder and file start, `{id}`), `sessions_root`, `server_root`;
 - `enrolment`: the REDCap event and fields of "New participant", those that must be yes (`required_yes`) and, optionally, the consent survey (`digital_consent`);
 - `phone_devices`: the name and reference fields of `onboarding_config` where the free-living units go, the text of the reference and other fields set with them (`also_set`); each slot's `phone_name` is how the phone app names it;
+- `axivity`: how "Program Axivity" programs the AX3 and AX6 (minimum battery, start and stop from the appointment, flash, session ID, metadata, download folders); each slot's `gyro_dps` sets the AX6 gyroscope;
 - `sensor_log`: the repeating instrument and fields "Prepare" writes; each slot's `redcap` holds its codes (device, location, side), and `sampling_hz` and `range_g` its settings;
 - `tools`: the programs it uses (`lpt`, `saves`);
 - `redcap`: address, the only fields that are read and the consent field;

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.0 (not published)
+
+- "Program Axivity" programs the AX3 and AX6 over USB, without OmGui: at the top for several participants at once, or on a laboratory visit card for that visit and the free living it hands out (Day 0: 2 AX3 and 6 AX6). First who and when (each participant's appointment and the operator code), then the units are plugged in one by one, in batches or all at once through a powered hub.
+- Each unit goes to the slot whose serial number is already in the plan or, if none, to the next free slot of its type (it can be moved to another in the list). study_hub reads its number and battery, sets the clock, the slot's preset (rate, range and, on the AX6, the gyroscope), the session ID (the participant's number), the start and stop counted from the appointment and the Study/Subject metadata (`_sc=R4H001`), erases and commits, reads everything back and ticks the unit as initialized in the plan, with what was programmed (`programmed` in `study_hub_D0.json`), and in REDCap's sensor log.
+- Before erasing, a unit with a recording is checked against the downloads: a `.cwa` with the same header and length in the participants' folders, the server copy or `axivity.download_folders`. Without a copy it is not touched until the technician confirms. A unit below `axivity.min_battery` waits on the charger (or is programmed anyway on request). A unit plugged in again that already holds its slot's recording is not programmed twice.
+- The LED says what to do: cyan ready, blue programming, green done, yellow charging, red data not downloaded or a problem; "Blink its LED" finds a unit in a hub.
+- Study file: an `axivity` section (minimum battery, start and stop offsets for laboratory and free living, flash, session ID, metadata, download folders) and `gyro_dps` per slot. RUN4HEALTH: 100 Hz, ±8 g AX3, ±16 g and ±2000 °/s AX6, start 1 h before the appointment, laboratory stop 8 h after, free living 9 days after, LED flashing (pilot).
+- The plan keeps the appointment and each slot's gyroscope range. "Prepare" shows the gyroscope and marks the units ticked by USB.
+- Not yet tried with a real sensor: see `docs/axivity.md`.
+
 ## 0.2.0 (2026-12-28)
 
 - LPT opens with nothing to type again: "Open in LPT" on each laboratory visit (and the button at the top, for the next visit of the participant on screen) passes the participant, the visit, the protocol, the sessions folder and the serial number and "Initialized" mark of every unit, those of the laboratory and those taken home. Needs LPT 1.5.9; an older one opens empty, as before. The Polar sensors and the camera are still linked in LPT.

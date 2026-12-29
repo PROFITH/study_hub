@@ -1,0 +1,79 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:study_hub/hub_controller.dart';
+import 'package:study_hub/ui/axivity_dialog.dart';
+
+import 'fake_axivity.dart';
+
+/// Lets real file and timer work run, then rebuilds.
+Future<void> wait(WidgetTester tester, int ms) async {
+  for (var i = 0; i < ms ~/ 100; i++) {
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+}
+
+void main() {
+  testWidgets('Program Axivity: choose, plug in, and the plans are saved', (tester) async {
+    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final dir = Directory.systemTemp.createTempSync('axdlg');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    SharedPreferences.setMockInitialValues({});
+    rootBundle.clear();
+    final yaml = File('assets/studies/run4health.yaml')
+        .readAsStringSync()
+        .replaceFirst(RegExp(r"^sessions_root: .*$", multiLine: true), "sessions_root: '${dir.path}'")
+        .replaceFirst(RegExp(r'^server_root: .*$', multiLine: true), '');
+    final study = File('${dir.path}/study.yaml')..writeAsStringSync(yaml);
+    Directory('${dir.path}/R4H010').createSync();
+    Directory('${dir.path}/R4H011').createSync();
+    final c = HubController();
+    await tester.runAsync(() => c.chooseStudy(study.path));
+    expect(c.axivityCandidates().map((x) => x.$1.recordId), ['R4H010', 'R4H011']);
+
+    final scanner = FakeScanner();
+    final ps = c.participants.first;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () => showAxivityDialog(context, c, only: (ps, c.nextLptVisit(ps)!), scanner: scanner),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await wait(tester, 500);
+    expect(find.text('R4H010 · Day 0'), findsOneWidget);
+    expect(find.text('2 AX3 + 6 AX6'), findsWidgets);
+    await tester.enterText(find.byType(TextField), 'JHM');
+
+    await tester.tap(find.text('Connect the units'));
+    await wait(tester, 500);
+    expect(find.textContaining('Waiting for a unit'), findsOneWidget);
+
+    scanner.plugged['COM5'] = FakeAx('AX6', 6001);
+    await wait(tester, 6000);
+    expect(find.text('AX6 nº 6001'), findsOneWidget);
+    expect(find.textContaining('1 of 8 programmed'), findsOneWidget);
+
+    await tester.tap(find.text('Done'));
+    await wait(tester, 500);
+    final plan = jsonDecode(File('${dir.path}/R4H010/study_hub_D0.json').readAsStringSync()) as Map;
+    final shoe = (plan['slots'] as List).firstWhere((s) => s['slot'] == 'ax6_shoe_l') as Map;
+    expect(shoe['serial'], '6001');
+    expect(shoe['initialized'], isTrue);
+    expect((shoe['programmed'] as Map)['metadata'], contains('_so=JHM'));
+    expect(plan['appointment'], isNotNull);
+  });
+}

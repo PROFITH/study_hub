@@ -4,6 +4,7 @@ import '../hub_controller.dart';
 import '../redcap/redcap_client.dart';
 import '../study/study_config.dart';
 import '../study/visit_plan.dart';
+import 'axivity_dialog.dart' show slotPresetText;
 
 /// "Prepare (visit)": which unit goes in each slot and how to program it.
 /// Saves the visit plan in the participant's folder and the sensor log in
@@ -81,16 +82,11 @@ class _PrepareVisitDialogState extends State<_PrepareVisitDialog> {
     }
   }
 
-  static String _settings(PlannedSlot s) => [
-    if (s.samplingHz != null) '${_num(s.samplingHz!)} Hz',
-    if (s.rangeG != null) '±${_num(s.rangeG!)} g',
-  ].join(' · ');
+  static String _settings(PlannedSlot s) => slotPresetText(s);
 
   static String _stamp(DateTime t) =>
       '${t.day.toString().padLeft(2, '0')}/${t.month.toString().padLeft(2, '0')} '
       '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
-
-  static String _num(num n) => n == n.roundToDouble() ? n.toInt().toString() : n.toString();
 
   @override
   Widget build(BuildContext context) {
@@ -164,7 +160,12 @@ class _PrepareVisitDialogState extends State<_PrepareVisitDialog> {
                           contentPadding: const EdgeInsets.only(left: 8),
                           controlAffinity: ListTileControlAffinity.leading,
                           title: const Text('Initialized'),
-                          subtitle: _initialized[s.key] == null ? null : Text(_stamp(_initialized[s.key]!)),
+                          subtitle: _initialized[s.key] == null
+                              ? null
+                              : Text(
+                                  '${s.programmed != null && s.initializedAt == _initialized[s.key] ? 'USB ' : ''}'
+                                  '${_stamp(_initialized[s.key]!)}',
+                                ),
                           value: _initialized[s.key] != null,
                           // Only a unit with its serial number can be marked.
                           onChanged: _saving || (_serials[s.key]?.text.trim() ?? '').isEmpty
@@ -214,8 +215,9 @@ class _PrepareVisitDialogState extends State<_PrepareVisitDialog> {
                 style: theme.textTheme.bodySmall,
               ),
               Text(
-                '$initialized of ${toInitialize.length} units initialized (OmGui, Matrix app, SENS app). '
-                'Tick each one once it is programmed with these settings.',
+                '$initialized of ${toInitialize.length} units initialized. "Program Axivity" programs and ticks '
+                'the AX3 and AX6 by USB; tick the others (Matrix app, SENS app, or OmGui as plan B) once '
+                'they are programmed with these settings.',
                 style: theme.textTheme.bodySmall,
               ),
               if (_error != null)

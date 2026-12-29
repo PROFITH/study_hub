@@ -554,7 +554,11 @@ class HubController extends ChangeNotifier {
     for (final s in plan.slots) {
       s.serial = saved[s.key]?.serial ?? '';
       s.initializedAt = saved[s.key]?.initializedAt;
+      s.programmed = saved[s.key]?.programmed;
     }
+    plan.appointment = await VisitPlan.savedAppointment(
+      VisitPlan.pathFor(p.join(sessionsRoot, cfg.participantFolderName(participant.recordId)), visit.code),
+    );
     return plan;
   }
 
@@ -566,6 +570,35 @@ class HubController extends ChangeNotifier {
     }
     return null;
   }
+
+  /// Laboratory visits whose Axivity units can be programmed now: the next
+  /// one of each participant with consent, with at least one AX3 or AX6 in
+  /// it or in the free living it hands out.
+  List<(ParticipantState, VisitConfig)> axivityCandidates() {
+    final cfg = config;
+    if (cfg == null) return const [];
+    final out = <(ParticipantState, VisitConfig)>[];
+    for (final ps in participants) {
+      if (ps.phase.kind == PhaseKind.noConsent) continue;
+      final visit = nextLptVisit(ps);
+      if (visit == null) continue;
+      final slots = [
+        ...visit.slots,
+        for (final v in cfg.visits)
+          if (!v.isLab && cfg.handedOutAt(v) == visit) ...v.slots,
+      ];
+      if (slots.any((s) => cfg.slots[s]!.isAxivity)) out.add((ps, visit));
+    }
+    return out;
+  }
+
+  /// The plans of a laboratory [visit] and of the free living it hands out,
+  /// as saved on this computer.
+  Future<List<VisitPlan>> plansHandedOutWith(ParticipantState participant, VisitConfig visit) async => [
+    await planFor(participant, visit),
+    for (final v in config!.visits)
+      if (!v.isLab && config!.handedOutAt(v) == visit) await planFor(participant, v),
+  ];
 
   /// What LPT gets to open on [visit] of [participant] with nothing to type:
   /// the plans saved on this computer.
@@ -583,7 +616,7 @@ class HubController extends ChangeNotifier {
   /// the study has a sensor log, one row per unit in REDCap. Returns how many
   /// rows went to REDCap (0 without a sensor log). The file is saved even if
   /// REDCap fails; the error is thrown after it.
-  Future<int> savePlan(VisitPlan plan) async {
+  Future<int> savePlan(VisitPlan plan, {bool refreshAfter = true}) async {
     final cfg = config!;
     plan
       ..preparedAt = DateTime.now()
@@ -628,7 +661,7 @@ class HubController extends ChangeNotifier {
         }
       }
     } finally {
-      await refresh();
+      if (refreshAfter) await refresh();
     }
     return sent;
   }

@@ -8,6 +8,7 @@ import '../redcap/redcap_client.dart';
 import '../study/file_check.dart';
 import '../study/phase.dart';
 import '../study/study_config.dart';
+import 'axivity_dialog.dart';
 import 'choose_study_view.dart';
 import 'dictionary_dialog.dart';
 import 'new_participant_dialog.dart';
@@ -214,6 +215,12 @@ class _HomePageState extends State<HomePage> {
               icon: const Icon(Icons.movie_filter_outlined),
               label: const Text('SAVES Studio'),
             ),
+          if (c.config?.slots.values.any((s) => s.isAxivity) ?? false)
+            FilledButton.tonalIcon(
+              onPressed: c.root == CheckedRoot.local ? () => showAxivityDialog(context, c) : null,
+              icon: const Icon(Icons.usb),
+              label: const Text('Program Axivity'),
+            ),
           if (c.config?.uses('omgui') ?? false)
             FilledButton.tonalIcon(
               onPressed: () => _launch(LaunchTarget.omgui, c.settings.omguiPath),
@@ -401,6 +408,15 @@ class _HomePageState extends State<HomePage> {
     if (saved && mounted) _snack('${v.visit.label} of ${ps.recordId} prepared.');
   }
 
+  bool _hasAxivity(VisitConfig visit) {
+    final cfg = c.config!;
+    return [
+      ...visit.slots,
+      for (final f in cfg.visits)
+        if (!f.isLab && cfg.handedOutAt(f) == visit) ...f.slots,
+    ].any((s) => cfg.slots[s]!.isAxivity);
+  }
+
   Widget _visitCard(BuildContext context, ParticipantState ps, VisitCheck v) {
     final theme = Theme.of(context);
     final summary = ps.prepared[v.visit.code];
@@ -452,6 +468,17 @@ class _HomePageState extends State<HomePage> {
                 label: const Text('Links and codes'),
               ),
             ),
+          if (canPrepare && v.visit.isLab && _hasAxivity(v.visit))
+            ListTile(
+              dense: true,
+              leading: const Icon(Icons.usb, color: Colors.indigo),
+              title: Text('Axivity units of ${v.visit.label} and the free living it hands out'),
+              trailing: OutlinedButton.icon(
+                onPressed: () => showAxivityDialog(context, c, only: (ps, v.visit)),
+                icon: const Icon(Icons.usb),
+                label: const Text('Program Axivity'),
+              ),
+            ),
           if (v.visit.isLab && !v.lptSessionDone && (c.config?.uses('lpt') ?? false))
             ListTile(
               dense: true,
@@ -477,7 +504,7 @@ class _HomePageState extends State<HomePage> {
                       summary.allInitialized
                           ? 'All ${summary.toInitialize} units initialized'
                           : '${summary.initialized} of ${summary.toInitialize} units initialized: '
-                                'tick the rest in Edit plan',
+                                'Program Axivity, or tick the rest in Edit plan',
                     ),
             ),
           for (final s in v.slots)

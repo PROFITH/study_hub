@@ -57,7 +57,7 @@ void main() {
     await tester.tap(find.text('open'));
     await wait(tester, 2000);
     expect(find.text('R4H010 · Day 0'), findsOneWidget);
-    expect(find.text('2 AX3 + 6 AX6'), findsWidgets);
+    expect(find.textContaining('2 AX3 + 6 AX6 · recording from'), findsWidgets);
     await tester.enterText(find.byType(TextField), 'JHM');
 
     await tester.tap(find.text('Connect the units'));

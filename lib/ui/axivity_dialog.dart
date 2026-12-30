@@ -234,7 +234,10 @@ class _AxivityDialogState extends State<_AxivityDialog> {
                     onChanged: (v) => setState(() => ch.selected = v == true),
                     controlAffinity: ListTileControlAffinity.leading,
                     title: Text('${ch.participant.recordId} · ${ch.visit.label}'),
-                    subtitle: Text(_unitsText(ch.visit)),
+                    subtitle: Text(
+                      '${_unitsText(ch.visit)} · recording from ${_when(ch.appointment.add(ax.start))}, '
+                      'laboratory units until ${_when(ch.appointment.add(ax.labStop))}',
+                    ),
                     secondary: Wrap(
                       spacing: 8,
                       children: [
@@ -246,7 +249,7 @@ class _AxivityDialogState extends State<_AxivityDialog> {
                         OutlinedButton.icon(
                           onPressed: () => _pickTime(ch),
                           icon: const Icon(Icons.schedule, size: 18),
-                          label: Text(_hhmm(ch.appointment)),
+                          label: Text('Appointment ${_hhmm(ch.appointment)}'),
                         ),
                       ],
                     ),

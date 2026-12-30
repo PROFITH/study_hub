@@ -232,12 +232,16 @@ class VisitPlan {
     if (data == null || at == null) return null;
     var toInitialize = 0;
     var initialized = 0;
+    final serials = <String, String>{};
     for (final s in data['slots'] as List? ?? const []) {
       if (s is! Map || s['written_by'] == 'lpt') continue;
       toInitialize++;
-      if (s['initialized_at'] != null) initialized++;
+      if (s['initialized_at'] != null) {
+        initialized++;
+        serials['${s['slot']}'] = s['serial']?.toString() ?? '';
+      }
     }
-    return PlanSummary(at, initialized: initialized, toInitialize: toInitialize);
+    return PlanSummary(at, initialized: initialized, toInitialize: toInitialize, initializedSlots: serials);
   }
 
   static Future<Map?> _read(String path) async {
@@ -264,7 +268,10 @@ class PlanSummary {
   final DateTime preparedAt;
   final int initialized;
   final int toInitialize;
-  const PlanSummary(this.preparedAt, {this.initialized = 0, this.toInitialize = 0});
+
+  /// Slot ID → serial number of each unit marked as initialized.
+  final Map<String, String> initializedSlots;
+  const PlanSummary(this.preparedAt, {this.initialized = 0, this.toInitialize = 0, this.initializedSlots = const {}});
 
   bool get allInitialized => initialized >= toInitialize;
 }

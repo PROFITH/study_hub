@@ -9,7 +9,8 @@
 - Study file: an `axivity` section (minimum battery, start and stop offsets for laboratory and free living, flash, session ID, metadata, download folders) and `gyro_dps` per slot. RUN4HEALTH: 100 Hz, ±8 g AX3, ±16 g and ±2000 °/s AX6, start 1 h before the appointment, laboratory stop 8 h after, free living 9 days after, LED flashing (pilot).
 - The plan keeps the appointment and each slot's gyroscope range. "Prepare" shows the gyroscope and marks the units ticked by USB.
 - "Download Axivity" copies the recordings of the units plugged in (as USB drives) straight to their files in the participants' folders, named as the study expects: each unit is matched by the participant, slot and visit study_hub wrote in it, or by its serial number, the copy is checked before it takes its name, an existing file is never replaced, and the plan records `downloaded`. At the top, or on a visit card with Axivity files missing.
-- Not yet tried with a real sensor: see `docs/axivity.md`.
+- "SENS" (at the top, or on a visit card with a SENS sensor) works through the SENS Cloud API: it creates the participant in the SENS project (`R4H001_D0`, with the sensor of the plan and the start and stop counted from the appointment, like the Axivity), asks the sensor to start and ticks it in the plan; it shows whether the sensor is on, its battery, memory and last sync; and it downloads the accelerometer of the recording window into the expected CSV (`unixts` in Unix ms, `x`, `y`, `z` in g), through a `.part` file, never over an existing one, recording `downloaded` in the plan. The SENS app on a phone next to the sensor still turns it on and syncs it. The API key (token and secret) is typed in Settings and kept only on that computer, like the REDCap token. Study file: a `sens` section (project, participant name, time zone).
+- Not yet tried with a real sensor: see `docs/axivity.md` and `docs/sens.md`.
 
 ## 0.2.0 (2026-12-28)
 

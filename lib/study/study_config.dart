@@ -249,6 +249,20 @@ class AxivityConfig {
   }
 }
 
+/// The SENS Cloud project of the study, for "SENS" (create the participant,
+/// turn the sensor on, download). The API key is typed on each computer.
+class SensConfig {
+  /// Name of the SENS project; empty: the only one the key reaches.
+  final String project;
+
+  /// Name of the participant in SENS: `{participant}` and `{visit}` (the
+  /// laboratory visit where the sensor is put on).
+  final String participant;
+  final String timezone;
+
+  const SensConfig({this.project = '', this.participant = '{participant}_{visit}', this.timezone = 'Europe/Madrid'});
+}
+
 /// A web page the study uses (the SENS web app), shown as a button.
 class StudyLink {
   final String label;
@@ -292,6 +306,9 @@ class StudyConfig {
 
   /// How the Axivity units are programmed; the defaults if not set.
   final AxivityConfig axivity;
+
+  /// Null: the study does not use the SENS Cloud API.
+  final SensConfig? sens;
   final List<String> lptFiles;
 
   /// Patterns of files that may be in a folder without being an error.
@@ -312,6 +329,7 @@ class StudyConfig {
     this.sensorLog,
     this.phoneDevices,
     this.axivity = const AxivityConfig(),
+    this.sens,
     required this.lptFiles,
     this.ignoreFiles = const [],
     required this.slots,
@@ -608,6 +626,16 @@ class StudyConfig {
         downloadFolders: strings(axMap['download_folders']),
       );
     }
+    SensConfig? sens;
+    final sensMap = doc['sens'];
+    if (sensMap != null) {
+      if (sensMap is! YamlMap) throw const StudyConfigError('"sens" must be a section with its settings.');
+      sens = SensConfig(
+        project: sensMap['project']?.toString() ?? '',
+        participant: sensMap['participant']?.toString() ?? '{participant}_{visit}',
+        timezone: sensMap['timezone']?.toString() ?? 'Europe/Madrid',
+      );
+    }
     for (final s in slots.values) {
       if (s.gyroDps != null && ![250, 500, 1000, 2000].contains(s.gyroDps)) {
         throw StudyConfigError('The slot "${s.id}": gyro_dps must be 250, 500, 1000 or 2000.');
@@ -646,6 +674,7 @@ class StudyConfig {
       sensorLog: sensorLog,
       phoneDevices: phoneDevices,
       axivity: axivity,
+      sens: sens,
       lptFiles: strings(doc['lpt_files']),
       ignoreFiles: strings(doc['ignore_files']),
       slots: slots,

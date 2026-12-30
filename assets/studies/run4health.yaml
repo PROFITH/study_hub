@@ -140,6 +140,17 @@ axivity:
   # in the participants' folders, the server copy and these folders.
   download_folders: ['C:\RUN4HEALTH\omgui_descargas']
 
+# SENS Cloud: "SENS" creates the participant with the sensor of the plan,
+# asks the sensor to start (the SENS app on a phone next to it turns it on)
+# and downloads the accelerometer to the expected CSV. Same start and stop
+# as the Axivity units. The API key is typed in Settings on each computer.
+sens:
+  # Name of the SENS project; empty: the only one the key reaches.
+  project: ''
+  # One SENS participant per laboratory visit where the sensor is put on.
+  participant: '{participant}_{visit}'
+  timezone: Europe/Madrid
+
 # Sampling rate and range of each slot are those of the LPT protocol; they
 # go to the visit plan the technician follows when programming the devices.
 # gyro_dps: gyroscope range of the AX6 (250, 500, 1000 or 2000 °/s).

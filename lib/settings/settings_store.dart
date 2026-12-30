@@ -16,6 +16,11 @@ class HubSettings {
   final String redcapUrl;
   final String redcapToken;
 
+  /// SENS Cloud API key (token and secret), typed on each computer like the
+  /// REDCap token; empty when the study does not use it.
+  final String sensApiToken;
+  final String sensApiSecret;
+
   /// Empty: the folders of the study configuration.
   final String sessionsRoot;
   final String serverRoot;
@@ -32,6 +37,8 @@ class HubSettings {
   const HubSettings({
     this.redcapUrl = '',
     this.redcapToken = '',
+    this.sensApiToken = '',
+    this.sensApiSecret = '',
     this.sessionsRoot = '',
     this.serverRoot = '',
     this.lptPath = '',
@@ -42,7 +49,14 @@ class HubSettings {
 
   static const _prefix = 'study_hub_';
   static const globalKeys = ['lpt_path', 'saves_path', 'omgui_path'];
-  static const studyKeys = ['redcap_url', 'redcap_token', 'sessions_root', 'server_root'];
+  static const studyKeys = [
+    'redcap_url',
+    'redcap_token',
+    'sens_api_token',
+    'sens_api_secret',
+    'sessions_root',
+    'server_root',
+  ];
 
   /// Where a study's own settings are kept: by a hash of its path, so a path
   /// never becomes a preferences key.
@@ -54,6 +68,8 @@ class HubSettings {
   Map<String, String> toMap() => {
     'redcap_url': redcapUrl,
     'redcap_token': redcapToken,
+    'sens_api_token': sensApiToken,
+    'sens_api_secret': sensApiSecret,
     'sessions_root': sessionsRoot,
     'server_root': serverRoot,
     'lpt_path': lptPath,
@@ -65,6 +81,8 @@ class HubSettings {
   factory HubSettings.fromMap(Map<String, String> m) => HubSettings(
     redcapUrl: m['redcap_url'] ?? '',
     redcapToken: m['redcap_token'] ?? '',
+    sensApiToken: m['sens_api_token'] ?? '',
+    sensApiSecret: m['sens_api_secret'] ?? '',
     sessionsRoot: m['sessions_root'] ?? '',
     serverRoot: m['server_root'] ?? '',
     lptPath: m['lpt_path'] ?? '',

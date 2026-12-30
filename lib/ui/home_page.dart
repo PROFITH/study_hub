@@ -15,6 +15,7 @@ import 'choose_study_view.dart';
 import 'dictionary_dialog.dart';
 import 'new_participant_dialog.dart';
 import 'prepare_visit_dialog.dart';
+import 'sens_dialog.dart';
 import 'settings_dialog.dart';
 import 'study_setup_page.dart';
 import 'survey_link_dialog.dart';
@@ -229,6 +230,12 @@ class _HomePageState extends State<HomePage> {
               icon: const Icon(Icons.download),
               label: const Text('Download Axivity'),
             ),
+          if (c.config?.sens != null)
+            FilledButton.tonalIcon(
+              onPressed: c.root == CheckedRoot.local ? () => showSensDialog(context, c) : null,
+              icon: const Icon(Icons.cloud_sync_outlined),
+              label: const Text('SENS'),
+            ),
           if (c.config?.uses('omgui') ?? false)
             FilledButton.tonalIcon(
               onPressed: () => _launch(LaunchTarget.omgui, c.settings.omguiPath),
@@ -425,6 +432,15 @@ class _HomePageState extends State<HomePage> {
     ].any((s) => cfg.slots[s]!.isAxivity);
   }
 
+  bool _hasSens(VisitConfig visit) {
+    final cfg = c.config!;
+    return [
+      ...visit.slots,
+      for (final f in cfg.visits)
+        if (!f.isLab && cfg.handedOutAt(f) == visit) ...f.slots,
+    ].any((s) => cfg.slots[s]!.device == 'SENS');
+  }
+
   Widget _visitCard(BuildContext context, ParticipantState ps, VisitCheck v) {
     final theme = Theme.of(context);
     final summary = ps.prepared[v.visit.code];
@@ -514,6 +530,25 @@ class _HomePageState extends State<HomePage> {
                 onPressed: () => showAxivityDownloadDialog(context, c, only: ps.recordId),
                 icon: const Icon(Icons.download),
                 label: const Text('Download Axivity'),
+              ),
+            ),
+          if (c.config?.sens != null &&
+              c.root == CheckedRoot.local &&
+              ((canPrepare && v.visit.isLab && _hasSens(v.visit)) ||
+                  v.slots.any(
+                    (s) =>
+                        s.slot.device == 'SENS' &&
+                        s.status == SlotStatus.missing &&
+                        (v.visit.isLab ? v.lptSessionDone : ps.phase.kind == PhaseKind.filesMissing),
+                  )))
+            ListTile(
+              dense: true,
+              leading: const Icon(Icons.cloud_sync_outlined, color: Colors.indigo),
+              title: Text('SENS sensor of ${v.visit.label}: create, turn on or download'),
+              trailing: OutlinedButton.icon(
+                onPressed: () => showSensDialog(context, c, only: (ps, v.visit)),
+                icon: const Icon(Icons.cloud_sync_outlined),
+                label: const Text('SENS'),
               ),
             ),
           if (v.visit.isLab && !v.lptSessionDone && (c.config?.uses('lpt') ?? false))

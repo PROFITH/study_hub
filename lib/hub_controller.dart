@@ -581,7 +581,10 @@ class HubController extends ChangeNotifier {
   /// Laboratory visits whose Axivity units can be programmed now: the next
   /// one of each participant with consent, with at least one AX3 or AX6 in
   /// it or in the free living it hands out.
-  List<(ParticipantState, VisitConfig)> axivityCandidates() {
+  List<(ParticipantState, VisitConfig)> axivityCandidates() => candidatesWith((s) => s.isAxivity);
+
+  /// Like [axivityCandidates], for the units that [device] picks.
+  List<(ParticipantState, VisitConfig)> candidatesWith(bool Function(SlotConfig slot) device) {
     final cfg = config;
     if (cfg == null) return const [];
     final out = <(ParticipantState, VisitConfig)>[];
@@ -594,7 +597,7 @@ class HubController extends ChangeNotifier {
         for (final v in cfg.visits)
           if (!v.isLab && cfg.handedOutAt(v) == visit) ...v.slots,
       ];
-      if (slots.any((s) => cfg.slots[s]!.isAxivity)) out.add((ps, visit));
+      if (slots.any((s) => device(cfg.slots[s]!))) out.add((ps, visit));
     }
     return out;
   }

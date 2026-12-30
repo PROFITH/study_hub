@@ -114,7 +114,8 @@ void main() {
     expect(find.textContaining('0 of 14 downloaded'), findsOneWidget);
     expect(find.text('Waiting for units…'), findsOneWidget);
 
-    final root = Directory('${dir.path}/E')..createSync();
+    final root = Directory('${dir.path}/a_long_folder_name_like_the_windows_temporary_folder_of_the_runner/E')
+      ..createSync(recursive: true);
     File('${root.path}/CWA-DATA.CWA').writeAsBytesSync(cwa(6001, meta: '_sc=R4H010&_p=D0%20left%20shoe&_n=ax6_shoe_l'));
     drives.list.add(root.path);
     await wait(tester, 3000);

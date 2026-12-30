@@ -149,7 +149,13 @@ class _AxivityDownloadDialogState extends State<_AxivityDownloadDialog> {
               children: [
                 Icon(Icons.usb, color: colour),
                 const SizedBox(width: 8),
-                Text('${x.root}  ·  unit ${x.header.deviceId}', style: theme.textTheme.titleMedium),
+                Flexible(
+                  child: Text(
+                    '${x.root}  ·  unit ${x.header.deviceId}',
+                    style: theme.textTheme.titleMedium,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
               ],
             ),
             if (x.hasData && x.state != AxDriveState.done)

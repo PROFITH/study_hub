@@ -1,6 +1,6 @@
 # Programming the Axivity units
 
-"Program Axivity" talks to the AX3 and AX6 over their USB serial port, with the commands of the firmware that Open Movement documents ([ax3-technical.md](https://github.com/openmovementproject/openmovement/blob/master/Docs/ax3/ax3-technical.md)) and in the same order as their own tools: the web configurator [openmovement-axconfig](https://github.com/openmovementproject/openmovement-axconfig) and [libomapi](https://github.com/openmovementproject/openmovement/tree/master/Software/OM/omapi). Both are © Newcastle University under the BSD 2-clause licence; study_hub copies none of their code. The serial port is opened with [serial_port_win32](https://pub.dev/packages/serial_port_win32) (BSD 3-clause). OmGui stays the tool to download the recordings and the plan B for programming.
+"Program Axivity" talks to the AX3 and AX6 over their USB serial port, with the commands of the firmware that Open Movement documents ([ax3-technical.md](https://github.com/openmovementproject/openmovement/blob/master/Docs/ax3/ax3-technical.md)) and in the same order as their own tools: the web configurator [openmovement-axconfig](https://github.com/openmovementproject/openmovement-axconfig) and [libomapi](https://github.com/openmovementproject/openmovement/tree/master/Software/OM/omapi). Both are © Newcastle University under the BSD 2-clause licence; study_hub copies none of their code. The serial port is opened with [serial_port_win32](https://pub.dev/packages/serial_port_win32) (BSD 3-clause). OmGui stays the plan B for programming and downloading.
 
 ## What it does with each unit
 
@@ -14,6 +14,17 @@
 
 At most four units are programmed at the same time; the rest wait their turn.
 
+## Downloading
+
+"Download Axivity" (at the top, or on a visit card whose Axivity files are missing) needs no serial port: a plugged-in unit is also a USB drive with `CWA-DATA.CWA` at its root.
+
+1. Looks at drives D: to Z: every 2 s for `CWA-DATA.CWA` and reads its 1024-byte header.
+2. Chooses where it goes among the Axivity files still missing in the participants' folders: the participant, slot and visit in its metadata (`_sc`, `_n`, `_p`, written by Program Axivity), else the session it was programmed with, else its serial number in the plan. Metadata naming another participant is never overridden by the serial number. When two places fit, the technician chooses.
+3. Copies it, one unit at a time, to `R4H001\<visit folder>\R4H001_<visit>_<slot>.cwa` as `.part`, checks length and first bytes, and only then gives it its name. An existing file is never replaced.
+4. Records `downloaded` in the slot of the plan (when, bytes, unit, session) and saves it, without changing when the plan was prepared.
+
+The unit is not erased: Program Axivity finds this copy and erases it when the unit is programmed again.
+
 ## To try on the laboratory computer before January
 
 Not tried with a real sensor yet: the tests use a simulated unit. With two or three spare units:
@@ -24,3 +35,4 @@ Not tried with a real sensor yet: the tests use a simulated unit. With two or th
 - [ ] Three or more at once through the powered hub.
 - [ ] A unit with an old recording: it must stop and ask; after downloading it with OmGui into a participant's folder, it must find the copy.
 - [ ] Record a few minutes and open the .cwa in OmGui or GGIR.
+- [ ] Download Axivity: plug two units used for a test participant; each file lands in its folder with its name, and Program Axivity then erases them without asking.

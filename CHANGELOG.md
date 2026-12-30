@@ -8,6 +8,7 @@
 - The LED says what to do: cyan ready, blue programming, green done, yellow charging, red data not downloaded or a problem; "Blink its LED" finds a unit in a hub.
 - Study file: an `axivity` section (minimum battery, start and stop offsets for laboratory and free living, flash, session ID, metadata, download folders) and `gyro_dps` per slot. RUN4HEALTH: 100 Hz, ±8 g AX3, ±16 g and ±2000 °/s AX6, start 1 h before the appointment, laboratory stop 8 h after, free living 9 days after, LED flashing (pilot).
 - The plan keeps the appointment and each slot's gyroscope range. "Prepare" shows the gyroscope and marks the units ticked by USB.
+- "Download Axivity" copies the recordings of the units plugged in (as USB drives) straight to their files in the participants' folders, named as the study expects: each unit is matched by the participant, slot and visit study_hub wrote in it, or by its serial number, the copy is checked before it takes its name, an existing file is never replaced, and the plan records `downloaded`. At the top, or on a visit card with Axivity files missing.
 - Not yet tried with a real sensor: see `docs/axivity.md`.
 
 ## 0.2.0 (2026-12-28)

@@ -33,6 +33,10 @@ class PlannedSlot {
   /// read back. Null when it was set up by hand (OmGui) or not yet.
   Map<String, Object?>? programmed;
 
+  /// When and from where study_hub downloaded the unit's recording into
+  /// the expected file. Null when it was copied by hand or not yet.
+  Map<String, Object?>? downloaded;
+
   PlannedSlot({
     required this.slot,
     required this.device,
@@ -47,6 +51,7 @@ class PlannedSlot {
     this.writtenByLpt = false,
     this.initializedAt,
     this.programmed,
+    this.downloaded,
   });
 
   /// A unit the technician sets up before the visit (not an LPT one).
@@ -70,6 +75,7 @@ class PlannedSlot {
     if (!writtenByLpt) 'initialized': initializedAt != null,
     if (initializedAt != null) 'initialized_at': initializedAt!.toIso8601String(),
     if (programmed != null) 'programmed': programmed,
+    if (downloaded != null) 'downloaded': downloaded,
   };
 }
 
@@ -202,6 +208,7 @@ class VisitPlan {
             s['serial']?.toString() ?? '',
             DateTime.tryParse(s['initialized_at']?.toString() ?? ''),
             programmed: s['programmed'] is Map ? Map<String, Object?>.from(s['programmed'] as Map) : null,
+            downloaded: s['downloaded'] is Map ? Map<String, Object?>.from(s['downloaded'] as Map) : null,
           ),
     };
   }
@@ -209,6 +216,13 @@ class VisitPlan {
   /// The appointment a saved plan has, or null.
   static Future<DateTime?> savedAppointment(String path) async =>
       DateTime.tryParse((await _read(path))?['appointment']?.toString() ?? '');
+
+  /// When and on which computer a saved plan was prepared, or null.
+  static Future<(DateTime, String)?> savedPrepared(String path) async {
+    final data = await _read(path);
+    final at = DateTime.tryParse(data?['prepared_at']?.toString() ?? '');
+    return at == null ? null : (at, data?['prepared_on']?.toString() ?? '');
+  }
 
   /// When a saved plan was prepared and how many of its units are set up;
   /// null when there is none.
@@ -242,7 +256,8 @@ class SavedSlot {
   final String serial;
   final DateTime? initializedAt;
   final Map<String, Object?>? programmed;
-  const SavedSlot(this.serial, this.initializedAt, {this.programmed});
+  final Map<String, Object?>? downloaded;
+  const SavedSlot(this.serial, this.initializedAt, {this.programmed, this.downloaded});
 }
 
 class PlanSummary {

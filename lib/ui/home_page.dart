@@ -9,6 +9,7 @@ import '../study/file_check.dart';
 import '../study/phase.dart';
 import '../study/study_config.dart';
 import 'axivity_dialog.dart';
+import 'axivity_download_dialog.dart';
 import 'choose_study_view.dart';
 import 'dictionary_dialog.dart';
 import 'new_participant_dialog.dart';
@@ -220,6 +221,12 @@ class _HomePageState extends State<HomePage> {
               onPressed: c.root == CheckedRoot.local ? () => showAxivityDialog(context, c) : null,
               icon: const Icon(Icons.usb),
               label: const Text('Program Axivity'),
+            ),
+          if (c.config?.slots.values.any((s) => s.isAxivity) ?? false)
+            FilledButton.tonalIcon(
+              onPressed: c.root == CheckedRoot.local ? () => showAxivityDownloadDialog(context, c) : null,
+              icon: const Icon(Icons.download),
+              label: const Text('Download Axivity'),
             ),
           if (c.config?.uses('omgui') ?? false)
             FilledButton.tonalIcon(
@@ -477,6 +484,19 @@ class _HomePageState extends State<HomePage> {
                 onPressed: () => showAxivityDialog(context, c, only: (ps, v.visit)),
                 icon: const Icon(Icons.usb),
                 label: const Text('Program Axivity'),
+              ),
+            ),
+          if (c.root == CheckedRoot.local &&
+              v.slots.any((s) => s.slot.isAxivity && s.status == SlotStatus.missing) &&
+              (v.visit.isLab ? v.lptSessionDone : ps.phase.kind == PhaseKind.filesMissing))
+            ListTile(
+              dense: true,
+              leading: const Icon(Icons.download, color: Colors.indigo),
+              title: Text('Axivity recordings of ${v.visit.label} still to download'),
+              trailing: OutlinedButton.icon(
+                onPressed: () => showAxivityDownloadDialog(context, c, only: ps.recordId),
+                icon: const Icon(Icons.download),
+                label: const Text('Download Axivity'),
               ),
             ),
           if (v.visit.isLab && !v.lptSessionDone && (c.config?.uses('lpt') ?? false))

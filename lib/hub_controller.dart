@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:path/path.dart' as p;
 
+import 'download/download_target.dart';
 import 'launch/lpt_launch.dart';
 import 'redcap/dictionary.dart';
 import 'redcap/dictionary_check.dart';
@@ -554,6 +555,16 @@ class HubController extends ChangeNotifier {
     for (final s in plan.slots) {
       s.serial = saved[s.key]?.serial ?? '';
       s.initializedAt = saved[s.key]?.initializedAt;
+      s.programmed = saved[s.key]?.programmed;
+      s.downloaded = saved[s.key]?.downloaded;
+    }
+    final path = VisitPlan.pathFor(p.join(sessionsRoot, cfg.participantFolderName(participant.recordId)), visit.code);
+    plan.appointment = await VisitPlan.savedAppointment(path);
+    final prepared = await VisitPlan.savedPrepared(path);
+    if (prepared != null) {
+      plan
+        ..preparedAt = prepared.$1
+        ..preparedOn = prepared.$2;
     }
     return plan;
   }
@@ -565,6 +576,70 @@ class HubController extends ChangeNotifier {
       if (c.visit.isLab && !c.lptSessionDone) return c.visit;
     }
     return null;
+  }
+
+  /// Laboratory visits whose Axivity units can be programmed now: the next
+  /// one of each participant with consent, with at least one AX3 or AX6 in
+  /// it or in the free living it hands out.
+  List<(ParticipantState, VisitConfig)> axivityCandidates() => candidatesWith((s) => s.isAxivity);
+
+  /// Like [axivityCandidates], for the units that [device] picks.
+  List<(ParticipantState, VisitConfig)> candidatesWith(bool Function(SlotConfig slot) device) {
+    final cfg = config;
+    if (cfg == null) return const [];
+    final out = <(ParticipantState, VisitConfig)>[];
+    for (final ps in participants) {
+      if (ps.phase.kind == PhaseKind.noConsent) continue;
+      final visit = nextLptVisit(ps);
+      if (visit == null) continue;
+      final slots = [
+        ...visit.slots,
+        for (final v in cfg.visits)
+          if (!v.isLab && cfg.handedOutAt(v) == visit) ...v.slots,
+      ];
+      if (slots.any((s) => device(cfg.slots[s]!))) out.add((ps, visit));
+    }
+    return out;
+  }
+
+  /// The plans of a laboratory [visit] and of the free living it hands out,
+  /// as saved on this computer.
+  Future<List<VisitPlan>> plansHandedOutWith(ParticipantState participant, VisitConfig visit) async => [
+    await planFor(participant, visit),
+    for (final v in config!.visits)
+      if (!v.isLab && config!.handedOutAt(v) == visit) await planFor(participant, v),
+  ];
+
+  /// The units whose file is still missing on this computer, of every
+  /// participant (or only [only]) and every visit, that [device] picks:
+  /// where each recording goes when it is downloaded.
+  Future<List<DownloadTarget>> downloadTargets(bool Function(SlotConfig slot) device, {String? only}) async {
+    final cfg = config;
+    if (cfg == null) return const [];
+    final out = <DownloadTarget>[];
+    for (final ps in participants) {
+      if (only != null && ps.recordId != only) continue;
+      for (final vc in ps.checks) {
+        final wanted = [
+          for (final sc in vc.slots)
+            if ((sc.status == SlotStatus.missing || sc.status == SlotStatus.empty) && device(sc.slot)) sc,
+        ];
+        if (wanted.isEmpty) continue;
+        final plan = await planFor(ps, vc.visit);
+        final folder = p.join(
+          sessionsRoot,
+          cfg.participantFolderName(ps.recordId),
+          vc.folders.isNotEmpty ? vc.folders.first : vc.visit.folder,
+        );
+        for (final sc in wanted) {
+          final slot = plan.slots.where((s) => s.slot == sc.slot.id).firstOrNull;
+          final name = sc.patterns.where((x) => !x.contains('*')).firstOrNull;
+          if (slot == null || name == null) continue;
+          out.add(DownloadTarget(plan: plan, slot: slot, visit: vc.visit, path: p.join(folder, name)));
+        }
+      }
+    }
+    return out;
   }
 
   /// What LPT gets to open on [visit] of [participant] with nothing to type:
@@ -583,11 +658,13 @@ class HubController extends ChangeNotifier {
   /// the study has a sensor log, one row per unit in REDCap. Returns how many
   /// rows went to REDCap (0 without a sensor log). The file is saved even if
   /// REDCap fails; the error is thrown after it.
-  Future<int> savePlan(VisitPlan plan) async {
+  Future<int> savePlan(VisitPlan plan, {bool refreshAfter = true, bool prepared = true}) async {
     final cfg = config!;
-    plan
-      ..preparedAt = DateTime.now()
-      ..preparedOn = Platform.localHostname;
+    if (prepared || plan.preparedAt == null) {
+      plan
+        ..preparedAt = DateTime.now()
+        ..preparedOn = Platform.localHostname;
+    }
     final path = VisitPlan.pathFor(p.join(sessionsRoot, cfg.participantFolderName(plan.participant)), plan.visit);
     await plan.save(path);
     var sent = 0;
@@ -628,7 +705,7 @@ class HubController extends ChangeNotifier {
         }
       }
     } finally {
-      await refresh();
+      if (refreshAfter) await refresh();
     }
     return sent;
   }

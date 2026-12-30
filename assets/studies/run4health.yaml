@@ -114,8 +114,46 @@ sensor_log:
   # initialized: sl_initialized
   # initialized_at: sl_initialized_at
 
+# "Program Axivity": how study_hub programs the AX3 and AX6 over USB, with
+# the values of the device guide (Axivity, "Programar una grabación").
+# Times are counted from the appointment of the laboratory visit typed
+# when programming: start 1 h before; the laboratory set stops 8 h after,
+# the free-living units the day after Day 8 (9 days after Day 0).
+axivity:
+  min_battery: 85
+  start: -1h
+  stop: {lab: 8h, free_living: 9d}
+  # The LED blinks green while recording: only in the pilot.
+  flash: true
+  # Recording Session ID: numbers only, the participant's number (3 for R4H003).
+  session_id: '{n}'
+  # Study and Subject of OmGui: _c study centre, _s study code, _so operator,
+  # _sc subject code, _p site, _n notes.
+  metadata:
+    _c: UGR
+    _s: RUN4HEALTH
+    _so: '{operator}'
+    _sc: '{participant}'
+    _p: '{visit} {site}'
+    _n: '{slot}'
+  # Before erasing a unit that has data, study_hub looks for its download
+  # in the participants' folders, the server copy and these folders.
+  download_folders: ['C:\RUN4HEALTH\omgui_descargas']
+
+# SENS Cloud: "SENS" creates the participant with the sensor of the plan,
+# asks the sensor to start (the SENS app on a phone next to it turns it on)
+# and downloads the accelerometer to the expected CSV. Same start and stop
+# as the Axivity units. The API key is typed in Settings on each computer.
+sens:
+  # Name of the SENS project; empty: the only one the key reaches.
+  project: ''
+  # One SENS participant per laboratory visit where the sensor is put on.
+  participant: '{participant}_{visit}'
+  timezone: Europe/Madrid
+
 # Sampling rate and range of each slot are those of the LPT protocol; they
 # go to the visit plan the technician follows when programming the devices.
+# gyro_dps: gyroscope range of the AX6 (250, 500, 1000 or 2000 °/s).
 slots:
   matrix_wnd:
     device: Matrix
@@ -153,6 +191,7 @@ slots:
     redcap: {sl_device: 2, sl_location: 6, sl_side: 1}
     sampling_hz: 100
     range_g: 16
+    gyro_dps: 2000
     files: ['{participant}_{visit}_{slot}.cwa']
   ax6_shoe_r:
     device: AX6
@@ -160,6 +199,7 @@ slots:
     redcap: {sl_device: 2, sl_location: 6, sl_side: 2}
     sampling_hz: 100
     range_g: 16
+    gyro_dps: 2000
     files: ['{participant}_{visit}_{slot}.cwa']
   ax6_ankle_l:
     device: AX6
@@ -168,6 +208,7 @@ slots:
     redcap: {sl_device: 2, sl_location: 11, sl_side: 1}
     sampling_hz: 100
     range_g: 16
+    gyro_dps: 2000
     files: ['{participant}_{visit}_{slot}.cwa']
   ax6_ankle_r:
     device: AX6
@@ -176,6 +217,7 @@ slots:
     redcap: {sl_device: 2, sl_location: 11, sl_side: 2}
     sampling_hz: 100
     range_g: 16
+    gyro_dps: 2000
     files: ['{participant}_{visit}_{slot}.cwa']
   polar_h10:
     device: Polar H10

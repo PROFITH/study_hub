@@ -10,6 +10,8 @@ Future<void> showSettingsDialog(BuildContext context, HubController controller) 
   final fields = {
     'redcap_url': TextEditingController(text: s.redcapUrl),
     'redcap_token': TextEditingController(),
+    'sens_api_token': TextEditingController(text: s.sensApiToken),
+    'sens_api_secret': TextEditingController(),
     'sessions_root': TextEditingController(text: s.sessionsRoot),
     'server_root': TextEditingController(text: s.serverRoot),
     'lpt_path': TextEditingController(text: s.lptPath),
@@ -68,6 +70,21 @@ Future<void> showSettingsDialog(BuildContext context, HubController controller) 
                     'study_hub only reads from REDCap.',
                     style: TextStyle(fontSize: 12),
                   ),
+                  if (cfg?.sens != null) ...[
+                    const SizedBox(height: 16),
+                    Text('SENS Cloud', style: Theme.of(context).textTheme.titleSmall),
+                    const SizedBox(height: 8),
+                    field('sens_api_token', 'API token'),
+                    field(
+                      'sens_api_secret',
+                      s.sensApiSecret.isEmpty ? 'API secret' : 'API secret (one is saved; leave empty to keep it)',
+                      obscure: true,
+                    ),
+                    const Text(
+                      'From the SENS web app or from SENS. Kept only on this computer, like the REDCap token.',
+                      style: TextStyle(fontSize: 12),
+                    ),
+                  ],
                   const SizedBox(height: 16),
                   Text('Folders', style: Theme.of(context).textTheme.titleSmall),
                   const SizedBox(height: 8),
@@ -95,6 +112,8 @@ Future<void> showSettingsDialog(BuildContext context, HubController controller) 
     final values = {for (final e in fields.entries) e.key: e.value.text.trim(), 'study_config_path': s.studyConfigPath};
     final typedToken = values['redcap_token']!;
     values['redcap_token'] = removeToken ? '' : (typedToken.isEmpty ? s.redcapToken : typedToken);
+    if (values['sens_api_secret']!.isEmpty) values['sens_api_secret'] = s.sensApiSecret;
+    if (values['sens_api_token']!.isEmpty) values['sens_api_secret'] = '';
     await controller.applySettings(HubSettings.fromMap(values));
   }
   for (final c in fields.values) {

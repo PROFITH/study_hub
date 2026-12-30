@@ -66,6 +66,7 @@ void main() {
     expect(summary.initialized, 1);
     expect(summary.toInitialize, 4);
     expect(summary.allInitialized, isFalse);
+    expect(summary.initializedSlots, {'ax6_ankle_l': '6012345'});
     expect(await VisitPlan.summaryOf(p.join(dir.path, 'none.json')), isNull);
   });
 

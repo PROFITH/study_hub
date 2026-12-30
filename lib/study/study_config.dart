@@ -31,6 +31,10 @@ class SlotConfig {
   final num? samplingHz;
   final num? rangeG;
 
+  /// Gyroscope range (°/s) of an AX6 or other unit with a gyroscope; null
+  /// for accelerometer only.
+  final int? gyroDps;
+
   /// The slot's own values in the sensor log (device, location, side codes).
   final Map<String, String> redcapValues;
 
@@ -47,11 +51,15 @@ class SlotConfig {
     this.requiresConsent,
     this.samplingHz,
     this.rangeG,
+    this.gyroDps,
     this.redcapValues = const {},
     this.phoneName,
   });
 
   bool get writtenByLpt => writtenBy == 'lpt';
+
+  /// An Axivity unit study_hub can program over USB.
+  bool get isAxivity => device == 'AX3' || device == 'AX6';
 }
 
 enum VisitKind { lab, freeLiving }
@@ -183,6 +191,78 @@ class RedcapFieldsConfig {
   });
 }
 
+/// How study_hub programs the Axivity units (AX3, AX6) of a visit: the
+/// same settings as the "Recording Settings" of OmGui in the device guide.
+/// Sampling rate, ranges and gyroscope come from each slot.
+class AxivityConfig {
+  /// Below this battery (%) a unit waits on the charger before being
+  /// programmed (the technician can program it anyway).
+  final int minBattery;
+
+  /// Start of the recording from the appointment (-1 h: an hour before).
+  final Duration start;
+
+  /// End of the recording from the appointment: units worn in the
+  /// laboratory and units handed out for free living.
+  final Duration labStop;
+  final Duration freeLivingStop;
+
+  /// "Flash during recording": the LED blinks green while it records.
+  final bool flash;
+
+  /// Recording Session ID, numbers only: `{n}` is the participant's number.
+  final String sessionId;
+
+  /// Study and subject fields (OmGui's short names: `_c` study centre,
+  /// `_s` study code, `_so` operator, `_sc` subject code, `_p` site,
+  /// `_n` notes). Placeholders: {participant}, {id}, {n}, {visit},
+  /// {slot}, {site}, {device}, {operator}.
+  final Map<String, String> metadata;
+
+  /// Other folders where downloads may be (OmGui's working folder), besides
+  /// the participants' folders and the server copy: before erasing a unit
+  /// that has data, study_hub looks there for a copy of it.
+  final List<String> downloadFolders;
+
+  const AxivityConfig({
+    this.minBattery = 85,
+    this.start = const Duration(hours: -1),
+    this.labStop = const Duration(hours: 8),
+    this.freeLivingStop = const Duration(days: 9),
+    this.flash = false,
+    this.sessionId = '{n}',
+    this.metadata = const {'_sc': '{participant}'},
+    this.downloadFolders = const [],
+  });
+
+  /// `-1h`, `+8h`, `9d`, `30m`, `90` (minutes).
+  static Duration parseOffset(String text) {
+    final m = RegExp(r'^\s*([+-]?)\s*(\d+(?:\.\d+)?)\s*([dhm]?)\s*$').firstMatch(text);
+    if (m == null) throw StudyConfigError('"$text" is not a time offset (examples: -1h, 8h, 9d).');
+    final value = double.parse(m[2]!) * (m[1] == '-' ? -1 : 1);
+    final minutes = switch (m[3]) {
+      'd' => value * 24 * 60,
+      'h' => value * 60,
+      _ => value,
+    };
+    return Duration(seconds: (minutes * 60).round());
+  }
+}
+
+/// The SENS Cloud project of the study, for "SENS" (create the participant,
+/// turn the sensor on, download). The API key is typed on each computer.
+class SensConfig {
+  /// Name of the SENS project; empty: the only one the key reaches.
+  final String project;
+
+  /// Name of the participant in SENS: `{participant}` and `{visit}` (the
+  /// laboratory visit where the sensor is put on).
+  final String participant;
+  final String timezone;
+
+  const SensConfig({this.project = '', this.participant = '{participant}_{visit}', this.timezone = 'Europe/Madrid'});
+}
+
 /// A web page the study uses (the SENS web app), shown as a button.
 class StudyLink {
   final String label;
@@ -223,6 +303,12 @@ class StudyConfig {
 
   /// Null: the free-living units are not written for the phone app.
   final PhoneDevicesConfig? phoneDevices;
+
+  /// How the Axivity units are programmed; the defaults if not set.
+  final AxivityConfig axivity;
+
+  /// Null: the study does not use the SENS Cloud API.
+  final SensConfig? sens;
   final List<String> lptFiles;
 
   /// Patterns of files that may be in a folder without being an error.
@@ -242,6 +328,8 @@ class StudyConfig {
     this.enrolment,
     this.sensorLog,
     this.phoneDevices,
+    this.axivity = const AxivityConfig(),
+    this.sens,
     required this.lptFiles,
     this.ignoreFiles = const [],
     required this.slots,
@@ -469,6 +557,7 @@ class StudyConfig {
         requiresConsent: m['requires_consent']?.toString(),
         samplingHz: m['sampling_hz'] is num ? m['sampling_hz'] as num : null,
         rangeG: m['range_g'] is num ? m['range_g'] as num : null,
+        gyroDps: m['gyro_dps'] is int ? m['gyro_dps'] as int : null,
         redcapValues: m['redcap'] is YamlMap
             ? {for (final e in (m['redcap'] as YamlMap).entries) e.key.toString(): e.value.toString()}
             : const {},
@@ -514,6 +603,48 @@ class StudyConfig {
       if (!codes.add(v.code)) throw StudyConfigError('The visit "${v.code}" is repeated.');
     }
 
+    var axivity = const AxivityConfig();
+    final axMap = doc['axivity'];
+    if (axMap != null) {
+      if (axMap is! YamlMap) throw const StudyConfigError('"axivity" must be a section with its settings.');
+      final stop = axMap['stop'];
+      if (stop != null && stop is! YamlMap) {
+        throw const StudyConfigError('"axivity.stop" must have "lab" and "free_living".');
+      }
+      final meta = axMap['metadata'];
+      if (meta != null && meta is! YamlMap) throw const StudyConfigError('"axivity.metadata" must be a section.');
+      axivity = AxivityConfig(
+        minBattery: axMap['min_battery'] is int ? axMap['min_battery'] as int : 85,
+        start: AxivityConfig.parseOffset(axMap['start']?.toString() ?? '-1h'),
+        labStop: AxivityConfig.parseOffset((stop as YamlMap?)?['lab']?.toString() ?? '8h'),
+        freeLivingStop: AxivityConfig.parseOffset(stop?['free_living']?.toString() ?? '9d'),
+        flash: axMap['flash'] == true,
+        sessionId: axMap['session_id']?.toString() ?? '{n}',
+        metadata: meta is YamlMap
+            ? {for (final e in meta.entries) e.key.toString(): e.value?.toString() ?? ''}
+            : const {'_sc': '{participant}'},
+        downloadFolders: strings(axMap['download_folders']),
+      );
+    }
+    SensConfig? sens;
+    final sensMap = doc['sens'];
+    if (sensMap != null) {
+      if (sensMap is! YamlMap) throw const StudyConfigError('"sens" must be a section with its settings.');
+      sens = SensConfig(
+        project: sensMap['project']?.toString() ?? '',
+        participant: sensMap['participant']?.toString() ?? '{participant}_{visit}',
+        timezone: sensMap['timezone']?.toString() ?? 'Europe/Madrid',
+      );
+    }
+    for (final s in slots.values) {
+      if (s.gyroDps != null && ![250, 500, 1000, 2000].contains(s.gyroDps)) {
+        throw StudyConfigError('The slot "${s.id}": gyro_dps must be 250, 500, 1000 or 2000.');
+      }
+      if (s.gyroDps != null && s.device != 'AX6') {
+        throw StudyConfigError('The slot "${s.id}" has gyro_dps but its device has no gyroscope.');
+      }
+    }
+
     final links = <StudyLink>[];
     final rawLinks = doc['links'];
     if (rawLinks != null) {
@@ -542,6 +673,8 @@ class StudyConfig {
       enrolment: enrolment,
       sensorLog: sensorLog,
       phoneDevices: phoneDevices,
+      axivity: axivity,
+      sens: sens,
       lptFiles: strings(doc['lpt_files']),
       ignoreFiles: strings(doc['ignore_files']),
       slots: slots,

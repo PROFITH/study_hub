@@ -8,10 +8,14 @@ import '../redcap/redcap_client.dart';
 import '../study/file_check.dart';
 import '../study/phase.dart';
 import '../study/study_config.dart';
+import '../study/visit_plan.dart';
+import 'axivity_dialog.dart';
+import 'axivity_download_dialog.dart';
 import 'choose_study_view.dart';
 import 'dictionary_dialog.dart';
 import 'new_participant_dialog.dart';
 import 'prepare_visit_dialog.dart';
+import 'sens_dialog.dart';
 import 'settings_dialog.dart';
 import 'study_setup_page.dart';
 import 'survey_link_dialog.dart';
@@ -214,6 +218,24 @@ class _HomePageState extends State<HomePage> {
               icon: const Icon(Icons.movie_filter_outlined),
               label: const Text('SAVES Studio'),
             ),
+          if (c.config?.slots.values.any((s) => s.isAxivity) ?? false)
+            FilledButton.tonalIcon(
+              onPressed: c.root == CheckedRoot.local ? () => showAxivityDialog(context, c) : null,
+              icon: const Icon(Icons.usb),
+              label: const Text('Program Axivity'),
+            ),
+          if (c.config?.slots.values.any((s) => s.isAxivity) ?? false)
+            FilledButton.tonalIcon(
+              onPressed: c.root == CheckedRoot.local ? () => showAxivityDownloadDialog(context, c) : null,
+              icon: const Icon(Icons.download),
+              label: const Text('Download Axivity'),
+            ),
+          if (c.config?.sens != null)
+            FilledButton.tonalIcon(
+              onPressed: c.root == CheckedRoot.local ? () => showSensDialog(context, c) : null,
+              icon: const Icon(Icons.cloud_sync_outlined),
+              label: const Text('SENS'),
+            ),
           if (c.config?.uses('omgui') ?? false)
             FilledButton.tonalIcon(
               onPressed: () => _launch(LaunchTarget.omgui, c.settings.omguiPath),
@@ -401,6 +423,24 @@ class _HomePageState extends State<HomePage> {
     if (saved && mounted) _snack('${v.visit.label} of ${ps.recordId} prepared.');
   }
 
+  bool _hasAxivity(VisitConfig visit) {
+    final cfg = c.config!;
+    return [
+      ...visit.slots,
+      for (final f in cfg.visits)
+        if (!f.isLab && cfg.handedOutAt(f) == visit) ...f.slots,
+    ].any((s) => cfg.slots[s]!.isAxivity);
+  }
+
+  bool _hasSens(VisitConfig visit) {
+    final cfg = c.config!;
+    return [
+      ...visit.slots,
+      for (final f in cfg.visits)
+        if (!f.isLab && cfg.handedOutAt(f) == visit) ...f.slots,
+    ].any((s) => cfg.slots[s]!.device == 'SENS');
+  }
+
   Widget _visitCard(BuildContext context, ParticipantState ps, VisitCheck v) {
     final theme = Theme.of(context);
     final summary = ps.prepared[v.visit.code];
@@ -408,7 +448,17 @@ class _HomePageState extends State<HomePage> {
     // A lab visit until LPT ran it; a free-living period until its files are back.
     final canPrepare =
         c.root == CheckedRoot.local && (v.visit.isLab ? !v.lptSessionDone : !(v.folderExists && v.complete));
-    final subtitle = !v.folderExists
+    // The files of a visit are due once it has happened: a laboratory visit
+    // once LPT ran it, a free-living period once the participant is back.
+    final due = v.visit.isLab
+        ? v.lptSessionDone || !(c.config?.uses('lpt') ?? false)
+        : ps.phase.kind == PhaseKind.filesMissing || ps.phase.kind == PhaseKind.complete;
+    final waiting = !due && !v.complete;
+    final subtitle = waiting
+        ? (summary == null
+              ? 'Before the visit: prepare it'
+              : 'Before the visit · ${summary.initialized} of ${summary.toInitialize} units ready')
+        : !v.folderExists
         ? 'No ${v.visit.folder} folder'
         : v.complete
         ? 'Complete · ${v.folders.join(', ')}'
@@ -417,12 +467,18 @@ class _HomePageState extends State<HomePage> {
       child: ExpansionTile(
         initiallyExpanded: v.folderExists && !v.complete,
         leading: Icon(
-          !v.folderExists
+          waiting
+              ? Icons.event_outlined
+              : !v.folderExists
               ? Icons.radio_button_unchecked
               : v.complete
               ? Icons.check_circle
               : Icons.warning_amber_rounded,
-          color: !v.folderExists ? theme.disabledColor : (v.complete ? Colors.green : Colors.orange),
+          color: waiting
+              ? Colors.blue
+              : !v.folderExists
+              ? theme.disabledColor
+              : (v.complete ? Colors.green : Colors.orange),
         ),
         title: Text(v.visit.label + (v.visit.lptProtocol == null ? '' : ' · protocol ${v.visit.lptProtocol}')),
         subtitle: Text(subtitle),
@@ -452,6 +508,49 @@ class _HomePageState extends State<HomePage> {
                 label: const Text('Links and codes'),
               ),
             ),
+          if (canPrepare && v.visit.isLab && _hasAxivity(v.visit))
+            ListTile(
+              dense: true,
+              leading: const Icon(Icons.usb, color: Colors.indigo),
+              title: Text('Axivity units of ${v.visit.label} and the free living it hands out'),
+              trailing: OutlinedButton.icon(
+                onPressed: () => showAxivityDialog(context, c, only: (ps, v.visit)),
+                icon: const Icon(Icons.usb),
+                label: const Text('Program Axivity'),
+              ),
+            ),
+          if (c.root == CheckedRoot.local &&
+              v.slots.any((s) => s.slot.isAxivity && s.status == SlotStatus.missing) &&
+              (v.visit.isLab ? v.lptSessionDone : ps.phase.kind == PhaseKind.filesMissing))
+            ListTile(
+              dense: true,
+              leading: const Icon(Icons.download, color: Colors.indigo),
+              title: Text('Axivity recordings of ${v.visit.label} still to download'),
+              trailing: OutlinedButton.icon(
+                onPressed: () => showAxivityDownloadDialog(context, c, only: ps.recordId),
+                icon: const Icon(Icons.download),
+                label: const Text('Download Axivity'),
+              ),
+            ),
+          if (c.config?.sens != null &&
+              c.root == CheckedRoot.local &&
+              ((canPrepare && v.visit.isLab && _hasSens(v.visit)) ||
+                  v.slots.any(
+                    (s) =>
+                        s.slot.device == 'SENS' &&
+                        s.status == SlotStatus.missing &&
+                        (v.visit.isLab ? v.lptSessionDone : ps.phase.kind == PhaseKind.filesMissing),
+                  )))
+            ListTile(
+              dense: true,
+              leading: const Icon(Icons.cloud_sync_outlined, color: Colors.indigo),
+              title: Text('SENS sensor of ${v.visit.label}: create, turn on or download'),
+              trailing: OutlinedButton.icon(
+                onPressed: () => showSensDialog(context, c, only: (ps, v.visit)),
+                icon: const Icon(Icons.cloud_sync_outlined),
+                label: const Text('SENS'),
+              ),
+            ),
           if (v.visit.isLab && !v.lptSessionDone && (c.config?.uses('lpt') ?? false))
             ListTile(
               dense: true,
@@ -477,28 +576,35 @@ class _HomePageState extends State<HomePage> {
                       summary.allInitialized
                           ? 'All ${summary.toInitialize} units initialized'
                           : '${summary.initialized} of ${summary.toInitialize} units initialized: '
-                                'tick the rest in Edit plan',
+                                'Program Axivity, or tick the rest in Edit plan',
                     ),
             ),
           for (final s in v.slots)
-            ListTile(
-              dense: true,
-              leading: _slotIcon(s.status),
-              title: Text('${s.slot.device} · ${s.slot.site} (${s.slot.id})'),
-              subtitle: Text(switch (s.status) {
-                SlotStatus.ok => s.files.map((f) => '${f.relativePath} · ${_size(f.size)}').join('\n'),
-                SlotStatus.empty => 'Empty: ${s.files.map((f) => f.relativePath).join(', ')}',
-                SlotStatus.missing => 'Missing: ${s.patterns.join(' or ')}',
-                SlotStatus.notExpected => 'Not expected (no permission in REDCap)',
-              }),
-            ),
+            if (waiting && s.status == SlotStatus.missing)
+              _waitingSlot(s, summary)
+            else
+              ListTile(
+                dense: true,
+                leading: _slotIcon(s.status),
+                title: Text('${s.slot.device} · ${s.slot.site} (${s.slot.id})'),
+                subtitle: Text(switch (s.status) {
+                  SlotStatus.ok => s.files.map((f) => '${f.relativePath} · ${_size(f.size)}').join('\n'),
+                  SlotStatus.empty => 'Empty: ${s.files.map((f) => f.relativePath).join(', ')}',
+                  SlotStatus.missing => 'Missing: ${s.patterns.join(' or ')}',
+                  SlotStatus.notExpected => 'Not expected (no permission in REDCap)',
+                }),
+              ),
           if (v.lptFiles.isNotEmpty)
             ListTile(
               dense: true,
-              leading: _slotIcon(v.lptFiles.values.every((x) => x) ? SlotStatus.ok : SlotStatus.missing),
+              leading: waiting
+                  ? const Icon(Icons.timer_outlined, color: Colors.grey)
+                  : _slotIcon(v.lptFiles.values.every((x) => x) ? SlotStatus.ok : SlotStatus.missing),
               title: const Text('LPT session files'),
               subtitle: Text(
-                v.lptFiles.values.every((x) => x)
+                waiting
+                    ? 'LPT writes them during the session'
+                    : v.lptFiles.values.every((x) => x)
                     ? 'All there'
                     : 'Missing: ${[for (final e in v.lptFiles.entries)
                         if (!e.value) e.key].join(', ')}',
@@ -512,6 +618,27 @@ class _HomePageState extends State<HomePage> {
               subtitle: Text(v.unexpected.map((f) => '${f.relativePath} · ${_size(f.size)}').join('\n')),
             ),
         ],
+      ),
+    );
+  }
+
+  /// A unit before its visit: ready (initialized) or still to prepare, and
+  /// the file it will leave.
+  Widget _waitingSlot(SlotCheck s, PlanSummary? summary) {
+    final serial = summary?.initializedSlots[s.slot.id];
+    final lpt = s.slot.writtenByLpt;
+    return ListTile(
+      dense: true,
+      leading: serial != null
+          ? const Icon(Icons.check_circle_outline, color: Colors.blue)
+          : Icon(lpt ? Icons.timer_outlined : Icons.radio_button_unchecked, color: Colors.grey),
+      title: Text('${s.slot.device} · ${s.slot.site} (${s.slot.id})'),
+      subtitle: Text(
+        serial != null
+            ? 'Ready${serial.isEmpty ? '' : ': nº $serial'} · after the visit: ${s.patterns.join(' or ')}'
+            : lpt
+            ? 'Connected in LPT during the session · ${s.patterns.join(' or ')}'
+            : 'Not initialized yet · after the visit: ${s.patterns.join(' or ')}',
       ),
     );
   }

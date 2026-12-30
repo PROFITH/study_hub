@@ -20,6 +20,7 @@ class PlannedSlot {
   String serial;
   final num? samplingHz;
   final num? rangeG;
+  final int? gyroDps;
   final List<String> expectedFiles;
   final bool writtenByLpt;
 
@@ -27,6 +28,14 @@ class PlannedSlot {
   /// SENS app) with this plan; null while it is not. LPT units are
   /// connected during the session and are never marked.
   DateTime? initializedAt;
+
+  /// How study_hub programmed the unit over USB (Axivity): what the unit
+  /// read back. Null when it was set up by hand (OmGui) or not yet.
+  Map<String, Object?>? programmed;
+
+  /// When and from where study_hub downloaded the unit's recording into
+  /// the expected file. Null when it was copied by hand or not yet.
+  Map<String, Object?>? downloaded;
 
   PlannedSlot({
     required this.slot,
@@ -37,9 +46,12 @@ class PlannedSlot {
     this.serial = '',
     this.samplingHz,
     this.rangeG,
+    this.gyroDps,
     this.expectedFiles = const [],
     this.writtenByLpt = false,
     this.initializedAt,
+    this.programmed,
+    this.downloaded,
   });
 
   /// A unit the technician sets up before the visit (not an LPT one).
@@ -57,10 +69,13 @@ class PlannedSlot {
     'serial': serial,
     if (samplingHz != null) 'sampling_hz': samplingHz,
     if (rangeG != null) 'range_g': rangeG,
+    if (gyroDps != null) 'gyro_dps': gyroDps,
     'expected_files': expectedFiles,
     if (writtenByLpt) 'written_by': 'lpt',
     if (!writtenByLpt) 'initialized': initializedAt != null,
     if (initializedAt != null) 'initialized_at': initializedAt!.toIso8601String(),
+    if (programmed != null) 'programmed': programmed,
+    if (downloaded != null) 'downloaded': downloaded,
   };
 }
 
@@ -80,6 +95,10 @@ class VisitPlan {
   DateTime? preparedAt;
   String preparedOn;
 
+  /// When the visit is booked (the laboratory visit that hands out a
+  /// free-living period): the Axivity start and stop times count from it.
+  DateTime? appointment;
+
   VisitPlan({
     required this.study,
     required this.participant,
@@ -90,6 +109,7 @@ class VisitPlan {
     this.consent = const {},
     this.preparedAt,
     this.preparedOn = '',
+    this.appointment,
   });
 
   /// The plan of [visit] for [participant]: the slots of that visit, or
@@ -128,6 +148,7 @@ class VisitPlan {
               fileVisit: visit.code,
               samplingHz: config.slots[id]!.samplingHz,
               rangeG: config.slots[id]!.rangeG,
+              gyroDps: config.slots[id]!.gyroDps,
               expectedFiles: config.patternsFor(config.slots[id]!, participant, visit),
               writtenByLpt: config.slots[id]!.writtenByLpt,
             ),
@@ -163,6 +184,7 @@ class VisitPlan {
     'consent': consent,
     'prepared_at': preparedAt?.toIso8601String(),
     'prepared_on': preparedOn,
+    if (appointment != null) 'appointment': appointment!.toIso8601String(),
     'slots': [for (final s in slots) s.toJson()],
   };
 
@@ -185,8 +207,21 @@ class VisitPlan {
           '${s['period']}/${s['slot']}': SavedSlot(
             s['serial']?.toString() ?? '',
             DateTime.tryParse(s['initialized_at']?.toString() ?? ''),
+            programmed: s['programmed'] is Map ? Map<String, Object?>.from(s['programmed'] as Map) : null,
+            downloaded: s['downloaded'] is Map ? Map<String, Object?>.from(s['downloaded'] as Map) : null,
           ),
     };
+  }
+
+  /// The appointment a saved plan has, or null.
+  static Future<DateTime?> savedAppointment(String path) async =>
+      DateTime.tryParse((await _read(path))?['appointment']?.toString() ?? '');
+
+  /// When and on which computer a saved plan was prepared, or null.
+  static Future<(DateTime, String)?> savedPrepared(String path) async {
+    final data = await _read(path);
+    final at = DateTime.tryParse(data?['prepared_at']?.toString() ?? '');
+    return at == null ? null : (at, data?['prepared_on']?.toString() ?? '');
   }
 
   /// When a saved plan was prepared and how many of its units are set up;
@@ -197,12 +232,16 @@ class VisitPlan {
     if (data == null || at == null) return null;
     var toInitialize = 0;
     var initialized = 0;
+    final serials = <String, String>{};
     for (final s in data['slots'] as List? ?? const []) {
       if (s is! Map || s['written_by'] == 'lpt') continue;
       toInitialize++;
-      if (s['initialized_at'] != null) initialized++;
+      if (s['initialized_at'] != null) {
+        initialized++;
+        serials['${s['slot']}'] = s['serial']?.toString() ?? '';
+      }
     }
-    return PlanSummary(at, initialized: initialized, toInitialize: toInitialize);
+    return PlanSummary(at, initialized: initialized, toInitialize: toInitialize, initializedSlots: serials);
   }
 
   static Future<Map?> _read(String path) async {
@@ -220,14 +259,19 @@ class VisitPlan {
 class SavedSlot {
   final String serial;
   final DateTime? initializedAt;
-  const SavedSlot(this.serial, this.initializedAt);
+  final Map<String, Object?>? programmed;
+  final Map<String, Object?>? downloaded;
+  const SavedSlot(this.serial, this.initializedAt, {this.programmed, this.downloaded});
 }
 
 class PlanSummary {
   final DateTime preparedAt;
   final int initialized;
   final int toInitialize;
-  const PlanSummary(this.preparedAt, {this.initialized = 0, this.toInitialize = 0});
+
+  /// Slot ID → serial number of each unit marked as initialized.
+  final Map<String, String> initializedSlots;
+  const PlanSummary(this.preparedAt, {this.initialized = 0, this.toInitialize = 0, this.initializedSlots = const {}});
 
   bool get allInitialized => initialized >= toInitialize;
 }
